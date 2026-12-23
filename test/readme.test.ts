@@ -40,7 +40,7 @@ test('the table of drafts says what broke, and what a draft cost', () => {
     const lost = all.filter((one) => !one).length
     const numbers = all.filter((one) => one !== null).map((one) => one.length).sort((a, b) => b - a).join(', ')
     assert.equal(count, String(all.length))
-    assert.equal(broke, numbers + (lost === 1 ? ', and one was off the screen even on a normal page' : ''))
+    assert.equal(broke, numbers + ', -'.repeat(lost))
     assert.equal(price, `$${average(group, 'usd').toFixed(2)}`)
   }
 })

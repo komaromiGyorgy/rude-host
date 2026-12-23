@@ -8,7 +8,7 @@ I ran it on six widgets that companies ship, and on two that an AI wrote:
 
 ![A table of pictures. Six embeds that companies ship and two written by Claude Haiku 5.5 stand on 12 pages. Sentry's feedback button breaks on 4 of them. Calendly's badge, Algolia's DocSearch, Cloudflare's Turnstile, AddToAny's share buttons and n8n's chat break on 3 each, Haiku's first draft on 2, and Haiku's draft with 14 rules in the prompt on none. Where something broke, the embed is gone, off the screen, there twice, moved, or set in spaced capitals.](docs/shipped.png)
 
-**How to read it:** every column is a widget and every row is a page. Pink means it's gone, moved, there twice or looks different. Faded means nothing changed. Nobody clicked or typed, so this is only what you see once the page has loaded.
+**How to read it:** every column is a widget and every row is a page. Pink means it's gone, moved, there twice or looks different. Faded means nothing changed. Nobody clicked or typed, so this is only what you see once the page has loaded. These are 12 of the 14 pages, and [More details](#more-details) says why.
 
 This doesn't make them bad widgets. The pages are difficult on purpose, and a site owner can often work around the problem.
 
@@ -128,10 +128,12 @@ Copy the text into your prompt. For a small model it makes a big difference. Thr
 
 | Written by | Drafts | How many of the 14 pages broke each draft | Price of a draft |
 |---|---|---|---|
-| Haiku 5.5 | 6 | 6, 6, 5, 4, 3, and one was off the screen even on a normal page | $0.01 |
+| Haiku 5.5 | 6 | 6, 6, 5, 4, 3, - | $0.01 |
 | Haiku 5.5 with the rules | 5 | 0, 0, 0, 0, 0 | $0.02 |
 | Sonnet 5.6 | 5 | 0, 0, 0, 0, 0 | $0.13 |
 | Opus 5.6 | 5 | 0, 0, 0, 0, 0 | $0.41 |
+
+The dash is a draft with its button off the screen, even on a normal page.
 
 Sonnet and Opus did fine without the rules. Haiku needs them, and with them it's still the cheapest.
 
@@ -264,6 +266,6 @@ The six widgets are pasted the way their own documentation says. You can see [th
 
 ## How I made this
 
-Claude Code wrote most of the code and text here. I told it what I wanted and where to go next.
+I built this with Claude Code. It wrote most of the code and text, and I told it where to go next.
 
 The tests run the example widgets on all 14 pages in a real Chromium. The six widgets in the picture made the tool better: at first it complained about hidden labels, a mirrored layout and things that were still loading.
