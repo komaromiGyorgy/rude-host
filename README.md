@@ -13,8 +13,10 @@ Two of the 14 pages are left out here. A site with a strict security policy has 
 The last two columns are the same model with the same task. The second one also got what this prints, one line for each page with how to survive it:
 
 ```sh
-npx rude-host --rules
+npx --allow-git=all github:komaromiGyorgy/rude-host --rules
 ```
+
+This works without installing anything.
 
 Three models wrote [the same feedback widget](examples/ai/PROMPT.md) on 23 December 2026. Here every draft was also opened, filled in and sent, on all 14 pages:
 
@@ -25,11 +27,7 @@ Three models wrote [the same feedback widget](examples/ai/PROMPT.md) on 23 Decem
 | Sonnet 5.6 | 5 | 0, 0, 0, 0, 0 | $0.13 |
 | Opus 5.6 | 5 | 0, 0, 0, 0, 0 | $0.41 |
 
-So with a list in the prompt, the cheapest of the three did as well here as the other two. But the rules teach only what they name. Ten more drafts by Haiku got half of them: each broke on one or two pages, and always on pages whose rule was missing. Put the rules into the prompt, and still run the test after every change:
-
-```sh
-npx rude-host widget.js --check widget.check.mjs
-```
+With a list in the prompt, the cheapest of the three did as well here as the other two. But the rules teach only what they name. Ten more drafts by Haiku got half of them: each broke on one or two pages, and always on pages whose rule was missing. So the rules go into the prompt, and the test still runs after every change.
 
 This is one widget and a few drafts, and the rules were written for the same pages that judge them. Two of the zeros, one by Sonnet and one by Opus, are too kind: they garble the word "Sending…" on the page with the old text encoding, at a moment that the check does not look at. The prices are what Claude Code reported, on average. [All drafts, and an experiment with repairs](examples/ai/), are in this repository.
 
