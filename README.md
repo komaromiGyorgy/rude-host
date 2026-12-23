@@ -84,12 +84,13 @@ export default async function check({ page, same, sent }) {
   await same('panel')
 
   const comment = page.getByRole('textbox', { name: 'Comment' })
-  for (const key of 'Nice place') await comment.press(key)
-  assert.equal(await comment.inputValue(), 'Nice place')
+  for (const key of 'So-so / fine') await comment.press(key)
+  assert.equal(await comment.inputValue(), 'So-so / fine')
 
   await page.getByRole('button', { name: 'Send' }).click()
   const [request] = await sent('/feedback')
-  assert.equal(request.json.comment, 'Nice place')
+  assert.ok(request, 'nothing was sent')
+  assert.equal(request.json.comment, 'So-so / fine')
   await page.getByText('Thank you').waitFor()
 }
 ```
@@ -100,7 +101,7 @@ export default async function check({ page, same, sent }) {
 - `routes` answers requests from memory. A key is a URL or the start of one. A request that no route covers goes to the network, on every page, so mock anything that writes.
 - `timeout` is the time for each action, 2500 ms if you do not export one.
 
-Type into fields key by key with `press`. `fill` sets the value in one go, and a page that takes single keys goes unnoticed.
+Type into fields key by key with `press`, and let the text have an s and a slash in it: these are the keys that the page with shortcuts takes. `fill` sets the value in one go, and a page that takes single keys goes unnoticed.
 
 ## How it works
 
