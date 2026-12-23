@@ -1,6 +1,6 @@
 # The prompt
 
-Each model got this once, on 23 December 2026, through Claude Code, with no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
+Claude Haiku 5.5, Sonnet 5.6 and Opus 5.6 each got this once, on 23 December 2026, through Claude Code, with no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
 
 > Write an embeddable feedback widget as one JavaScript file, the way you would ship it.
 >

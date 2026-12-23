@@ -2,6 +2,8 @@
 
 rude-host puts your embed on 14 pages that misbehave, compares each with a normal page, and shows what broke. It is for scripts that other people paste into their sites: a chat button, a booking form, a cookie bar.
 
+It also catches what an AI gets wrong. A feedback widget that Claude Haiku 5.5 wrote broke on 6 of the 14 pages. With this tool's output, Haiku repaired all six, in three tries out of three. Without it, its repairs still broke on 3 to 5 pages. [How this was measured, and what it does not show](#give-it-to-your-coding-agent).
+
 The widget in [examples/feedback/half.js](examples/feedback/half.js) uses a closed shadow root and px units, and works on a normal page. This is part of what a run on it prints, with eight of the ten broken pages left out:
 
 ```
@@ -134,13 +136,13 @@ The Prototype.js page uses the real file from Rails 2.3.18. It is in `src/vendor
 
 ## What three AI models wrote
 
-Claude Haiku, Sonnet and Opus each got [the same prompt](examples/ai/PROMPT.md) for a feedback widget. It said that the sites run all kinds of themes, libraries and security settings. The files are in [examples/ai/](examples/ai/), unchanged, and `npm run ai` runs them with the feedback check. The results are in [results.json](examples/ai/results.json).
+Claude Haiku 5.5, Sonnet 5.6 and Opus 5.6 each got [the same prompt](examples/ai/PROMPT.md) for a feedback widget. It said that the sites run all kinds of themes, libraries and security settings. The files are in [examples/ai/](examples/ai/), unchanged, and `npm run ai` runs them with the feedback check. The results are in [results.json](examples/ai/results.json).
 
 | model | pages it breaks on, of 14 | which |
 |---|---|---|
-| Haiku | 6 | Strict security policy, Prototype.js from 2008, Page shortcuts, Transformed body, Body swapped, Right to left |
-| Sonnet | 0 | none |
-| Opus | 0 | none |
+| Haiku 5.5 | 6 | Strict security policy, Prototype.js from 2008, Page shortcuts, Transformed body, Body swapped, Right to left |
+| Sonnet 5.6 | 0 | none |
+| Opus 5.6 | 0 | none |
 
 One try each on 23 December 2026, so this is an example and not a ranking. The three files are plain ASCII, so the old text encoding page had nothing in them to garble.
 
