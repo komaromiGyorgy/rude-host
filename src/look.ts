@@ -379,6 +379,26 @@ function around(parts: Part[]): Box {
   }
 }
 
+/** The letters keep their distances: no punctuation has jumped to the other end. */
+const sameShape = (a: number[] = [], b: number[] = []) => {
+  const from = (letters: number[]) => letters.map((place, i) => place - letters[i % 2]!)
+  return sameLetters(from(a), from(b))
+}
+
+/** Whether the embed has turned round as a whole, as it should on a page that runs from right to left. */
+function mirrors(pairs: [Part, Part, boolean][]): boolean {
+  const turned = pairs.filter(([a, b]) => a.css['direction'] === 'ltr' && b.css['direction'] === 'rtl')
+  // Where typing starts matters: an embed that is not written for this direction would be typed into the wrong way.
+  if (!turned.length || turned.some(([part]) => FIELD.test(part.name))) return false
+  const [was, is] = [around(pairs.map(([a]) => a)), around(pairs.map(([, b]) => b))]
+  const stays = near(was, is) || pairs.every(([a, b]) => a.flow && b.flow)
+  return stays && Math.abs(was.width - is.width) <= TOLERANCE && pairs.every(([a, b]) => (
+    Math.abs((b.box.x - is.x) - (was.x + was.width - a.box.x - a.box.width)) <= TOLERANCE &&
+    Math.abs((b.box.y - is.y) - (a.box.y - was.y)) <= TOLERANCE &&
+    near({ x: a.box.width, y: a.box.height }, { x: b.box.width, y: b.box.height }) && sameShape(a.letters, b.letters)
+  ))
+}
+
 export function differ(polite: Look, rude: Look, moment: string, sometimes: Look = []): Problem[] {
   const { pairs, missing, extra: more } = pair(polite, rude)
   const extra = pair(sometimes, more).extra
@@ -397,6 +417,7 @@ export function differ(polite: Look, rude: Look, moment: string, sometimes: Look
   const elsewhere = lead && !missing.length && !extra.length && seen.every(([part, other]) => (
     part.flow && other.flow && Math.abs(other.flow.x - part.flow.x - lead.x) <= 1 && Math.abs(other.flow.y - part.flow.y - lead.y) <= 1
   )) ? lead : { x: 0, y: 0 }
+  const mirrored = !missing.length && !extra.length && mirrors(seen)
   for (const [part, other, renamed] of seen) {
     const style: string[] = []
     const place: string[] = []
@@ -405,11 +426,12 @@ export function differ(polite: Look, rude: Look, moment: string, sometimes: Look
     if (renamed && !moving) style.push(`text ${text(part.name)} → ${text(other.name)}`)
     for (const name in part.css) {
       const [from, to] = [part.css[name]!, other.css[name]]
+      if (mirrored && name === 'direction') continue
       if (to !== undefined && from !== to) style.push(`${name} ${pixels(from)} → ${pixels(to)}`)
     }
     if (!part.off && (other.off || (other.below && !part.flow))) {
       off.push({ kind: 'changed', moment, message: `${part.name} is off the screen`, polite: part.box, rude: other.box })
-    } else if (!moving) {
+    } else if (!moving && !mirrored) {
       const [a, b] = part.flow && other.flow
         ? [part.flow, { x: other.flow.x - elsewhere.x, y: other.flow.y - elsewhere.y }]
         : [part.box, other.box]

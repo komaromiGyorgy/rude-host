@@ -203,6 +203,15 @@ test('a page may put an embed that scrolls with it somewhere else, as a whole', 
   assert.equal((await messages(box('left', 'display:inline-flex'), box('center', turned))).length, 2)
 })
 
+test('an embed that mirrors itself where text runs from right to left is right to do so', async () => {
+  const chip = (direction: string, words: string, left = 100) => `<div style="position:fixed;left:${left}px;top:100px;display:flex;gap:8px;direction:${direction}">
+    <svg width="16" height="16"><rect width="16" height="16"/></svg><b>${words}</b></div>`
+  assert.deepEqual(await messages(chip('ltr', 'Report a bug'), chip('rtl', 'Report a bug')), [])
+  // But a question mark in front of the question is broken, and so is a move to somewhere else.
+  assert.ok((await messages(chip('ltr', 'Found a bug?'), chip('rtl', 'Found a bug?'))).some((line) => /direction ltr → rtl/.test(line)))
+  assert.ok((await messages(chip('ltr', 'Report a bug'), chip('rtl', 'Report a bug', 300))).length > 0)
+})
+
 test('a look waits for the parts it expects by name, not only for as many', async () => {
   const slow = `<div style="position:fixed;left:0;top:0"><b>Verifying...</b></div>
     <script data-host>setTimeout(() => { document.querySelector('b').textContent = 'Success!' }, 700)</script>`
