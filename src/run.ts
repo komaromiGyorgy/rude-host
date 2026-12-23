@@ -26,6 +26,7 @@ interface Baseline { look: Look; crop: Box; full: boolean; image: string }
 export async function run(arg: string, options: RunOptions = {}): Promise<Report> {
   const known = pages.map((page) => page.id)
   const unknown = options.only?.find((id) => !known.includes(id))
+  if (options.only && !options.only.length) throw new Error('--only names no page')
   if (unknown !== undefined) throw new Error(`unknown page "${unknown}". Known pages: ${known.join(', ')}`)
   const chosen = options.only ? pages.filter((page) => options.only!.includes(page.id)) : pages
 

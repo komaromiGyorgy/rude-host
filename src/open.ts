@@ -139,6 +139,8 @@ const OPEN_SHADOWS = `{
   Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }) }
 }`
 
+const LOCAL = /https?:\/\/(localhost|127\.|\[::1\]|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[\w-]+\.local\b)/i
+
 const SECURITY = /Content Security Policy|Trusted ?Types?|TrustedHTML|TrustedScript/i
 
 export interface OpenOptions {
@@ -162,7 +164,13 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
   const refused: string[] = []
   const errors: string[] = []
   const charset = rude.charset ?? 'utf-8'
-  const isEmbed = (url: string) => url === embed.name || (!!embed.folder && url.startsWith(`${FILES}/`))
+  // The URL as the browser will ask for it. A file name is not a URL.
+  const address = URL.canParse(embed.name) ? new URL(embed.name).href : undefined
+  const isEmbed = (url: string) => url === address || (!!embed.folder && url.startsWith(`${FILES}/`))
+
+  // Chrome asks the visitor before a public page may load from this machine or network. A development
+  // server is where an embed usually is while it is being worked on.
+  if (LOCAL.test(embed.snippet)) await context.grantPermissions(['local-network-access']).catch(() => {})
 
   await context.addInitScript(OPEN_SHADOWS)
   await context.route('**/*', async (route) => {

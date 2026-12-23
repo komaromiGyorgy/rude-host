@@ -137,3 +137,11 @@ test('parts that all moved by the same amount are one problem', async () => {
     '3 parts changed: moved 40 px down',
   ])
 })
+
+test('what never stops animating is not reported as changed', async () => {
+  const pulse = `<style data-host>@keyframes p { from { opacity: .2; color: red; transform: scale(.8) } to { opacity: 1; color: blue; transform: scale(1.2) } }</style>
+    <button style="${fixed};width:100px;height:30px;animation:p .7s linear infinite alternate">Buy</button>`
+  const first = await seen(pulse)
+  await page.waitForTimeout(230)
+  assert.deepEqual(differ(first, await look(page), 'start'), [])
+})

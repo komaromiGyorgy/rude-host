@@ -195,6 +195,18 @@ async function sample(page: Page): Promise<Look> {
   })
 }
 
+/** For a look that never held still: forget what was still changing between the last two samples. */
+function steadied(previous: Look, current: Look): Look {
+  const before = new Map(previous.map((part) => [part.name, part]))
+  return current.map((part) => {
+    const was = before.get(part.name)
+    if (!was) return { ...part, moving: true }
+    const css: Record<string, string> = {}
+    for (const name in part.css) if (part.css[name] === was.css[name]) css[name] = part.css[name]!
+    return JSON.stringify(part.box) === JSON.stringify(was.box) ? { ...part, css } : { ...part, css, moving: true }
+  })
+}
+
 export interface LookOptions {
   atLeast?: number // keep waiting while there are fewer parts than this
   patience?: number // for how long, in ms
@@ -213,8 +225,7 @@ export async function look(page: Page, options: LookOptions = {}): Promise<Look>
     if (still && (current.length >= atLeast || waited >= patience)) return current
     if (waited >= 3000) {
       if (still) return current
-      const before = new Map(previous.map((part) => [part.name, JSON.stringify(part.box)]))
-      return current.map((part) => before.get(part.name) === JSON.stringify(part.box) ? part : { ...part, moving: true })
+      return steadied(previous, current)
     }
     previous = current
   }
@@ -275,7 +286,7 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
     if (renamed && !moving) style.push(`text ${text(part.name)} → ${text(other.name)}`)
     for (const name in part.css) {
       const [from, to] = [part.css[name]!, other.css[name]]
-      if (to !== undefined && from !== to && !(moving && name === 'opacity')) style.push(`${name} ${pixels(from)} → ${pixels(to)}`)
+      if (to !== undefined && from !== to) style.push(`${name} ${pixels(from)} → ${pixels(to)}`)
     }
     if (other.off && !part.off) {
       off.push({ kind: 'changed', moment, message: `${part.name} is off the screen`, polite: part.box, rude: other.box })

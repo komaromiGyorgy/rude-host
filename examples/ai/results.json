@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-23",
+  "browser": "Chromium 159.0.8154.6",
+  "pages": 14,
+  "models": {
+    "haiku": {
+      "broke": [
+        "strict-csp",
+        "old-prototype",
+        "shortcuts",
+        "moving-body",
+        "swapped-body",
+        "rtl"
+      ],
+      "first": {
+        "strict-csp": "the security policy refused an inline style (2 times)",
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
+        "moving-body": "button \"Give feedback\" is off the screen",
+        "swapped-body": "button \"Give feedback\" is not there",
+        "rtl": "button \"Give feedback\" changed: direction ltr → rtl"
+      },
+      "manners": []
+    },
+    "sonnet": {
+      "broke": [],
+      "first": {},
+      "manners": []
+    },
+    "opus": {
+      "broke": [],
+      "first": {},
+      "manners": []
+    }
+  }
+}

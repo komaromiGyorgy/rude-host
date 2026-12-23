@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { PoliteError, run } from '../src/run.ts'
 import { button, folder } from './fixtures.ts'
@@ -133,4 +134,27 @@ test('the picture shows the whole box around the parts, not only the parts', asy
   })
   const report = await run(join(boxed, 'boxed.js'), { only: ['tiny-rem'] })
   assert.deepEqual(report.results[0]!.shots[0]!.crop, { x: 360, y: 160, width: 380, height: 280 })
+})
+
+test('an embed given as a URL of a development server is loaded and looked at', async () => {
+  const server = createServer((request, response) => {
+    response.writeHead(request.url === '/widget.js' ? 200 : 404, { 'content-type': 'text/javascript' })
+    response.end(request.url === '/widget.js' ? button : '')
+  })
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/widget.js`
+  try {
+    const report = await run(url, { only: ['strict-csp', 'tiny-rem'] })
+    assert.equal(report.embed, url)
+    assert.deepEqual(report.results.map((r) => r.shots.length), [1, 1])
+    assert.equal(report.results[0]!.ok, true)
+    await assert.rejects(run(url.replace('widget', 'gone')), /the script did not load/)
+  } finally {
+    server.close()
+    server.closeAllConnections()
+  }
+})
+
+test('--only with no id at all is refused', async () => {
+  await assert.rejects(run(file('button.js'), { only: [] }), /names no page/)
 })
