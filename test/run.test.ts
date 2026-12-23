@@ -159,14 +159,56 @@ test('--only with no id at all is refused', async () => {
   await assert.rejects(run(file('button.js'), { only: [] }), /names no page/)
 })
 
-test('an embed that takes two seconds to appear is given the same time on every page', async () => {
+test('an embed that takes almost three seconds to appear is given the same time on every page', async () => {
   const slow = folder({
     'slow.js': button.replace("addEventListener('DOMContentLoaded', () => {", "addEventListener('load', () => setTimeout(() => {")
-      .replace(/\}\)\n$/, '}, 2200))\n'),
+      .replace(/\}\)\n$/, '}, 2750))\n'),
   })
   const report = await run(join(slow, 'slow.js'), { only: ['tiny-rem', 'swapped-body'] })
   const [tiny, swapped] = report.results.map((r) => r.problems.map((p) => p.message))
   assert.deepEqual(tiny, [])
   // The swap waits for the embed, so an embed that is added to the body once is lost with it.
   assert.deepEqual(swapped, ['button "Give feedback" is not there'])
+})
+
+test('an embed that blocks one page for ever is a problem of that page, not the end of the run', async () => {
+  const stuck = folder({ 'stuck.js': `if (document.dir === 'rtl') for (;;);${button}`, 'always.js': 'for (;;);' })
+  const report = await run(join(stuck, 'stuck.js'), { only: ['tiny-rem', 'rtl'] })
+  assert.deepEqual(report.results.map((r) => r.problems.map((p) => p.message)), [[], ['the page did not finish loading in 10 s']])
+  await assert.rejects(run(join(stuck, 'always.js')), (error: Error) => {
+    assert.ok(error instanceof PoliteError)
+    assert.equal(error.message, 'always.js: the normal page did not finish loading in 10 s.')
+    return true
+  })
+})
+
+test('what the security policy refuses on the normal page too is not held against a rude page', async () => {
+  const framed = folder({
+    'framed.js': `addEventListener('DOMContentLoaded', () => {
+      const frame = document.createElement('iframe')
+      frame.style.cssText = 'position:fixed;right:24px;bottom:24px;border:0'
+      frame.src = 'https://embed.test/inner.html'
+      document.body.append(frame)
+    })`,
+    'inner.html': `<meta http-equiv="content-security-policy" content="style-src 'self'"><button>Chat</button><p style="color:red">Hi</p>`,
+  })
+  const report = await run(join(framed, 'framed.js'), { only: ['tiny-rem'] })
+  assert.deepEqual(report.results[0]!.problems, [])
+})
+
+test('a click that ran out of time while everything was there is tried once more', async () => {
+  const visits = new Map<string, number>()
+  const slowOnce = async ({ page }: any) => {
+    const size = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
+    visits.set(size, (visits.get(size) ?? 0) + 1)
+    if (size === '10px' && visits.get(size) === 1) await page.getByText('Too slow').click({ timeout: 50 })
+  }
+  const report = await run(file('button.js'), { only: ['tiny-rem'], check: { default: slowOnce } })
+  assert.deepEqual(report.results[0]!.problems, [])
+  assert.equal(visits.get('10px'), 2)
+  const always = await run(file('button.js'), {
+    only: ['tiny-rem'],
+    check: { default: async ({ page }) => { if (await page.evaluate(() => innerWidth && getComputedStyle(document.documentElement).fontSize) === '10px') await page.getByText('Never').click({ timeout: 50 }) } },
+  })
+  assert.deepEqual(always.results[0]!.problems.map((p) => p.message), ["could not use: getByText('Never')"])
 })

@@ -25,6 +25,9 @@ export interface Guest {
 
 export class BrowserMissing extends Error {}
 
+/** The page stopped answering, for example because the embed never leaves a loop. */
+export class Stuck extends Error {}
+
 export async function launch(): Promise<Browser> {
   try {
     return await chromium.launch()
@@ -249,7 +252,9 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
     }
   })
 
-  await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 10_000 })
+  await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 10_000 }).catch((error: Error) => {
+    throw error.name === 'TimeoutError' ? new Stuck('the page did not finish loading in 10 s') : error
+  })
   // A picture that never arrives must not stop the run.
   await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {})
 

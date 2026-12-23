@@ -241,7 +241,7 @@ export async function look(page: Page, options: LookOptions = {}): Promise<Look>
     const still = JSON.stringify(current) === JSON.stringify(previous)
     const waited = Date.now() - started
     if (still && (current.length >= atLeast || waited >= patience)) return current
-    if (waited >= 3000) {
+    if (waited >= (current.length < atLeast ? Math.max(3000, patience) : 3000)) {
       if (still) return current
       return steadied(previous, current)
     }

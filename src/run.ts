@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import type { Browser, Page } from 'playwright-core'
 import { differ, look } from './look.ts'
-import { launch, open, resolveEmbed } from './open.ts'
+import { launch, open, resolveEmbed, Stuck } from './open.ts'
 import type { Embed, Guest } from './open.ts'
 import { pages, polite } from './pages/index.ts'
 import type { Box, CheckModule, Look, Problem, PageResult, Report, RudePage, Shot } from './types.ts'
@@ -25,6 +25,8 @@ interface Baseline {
   look: Look; crop: Box; full: boolean; image: string
   took: number // ms the normal page needed to show this
 }
+/** What the normal page showed at each moment, and what a security policy refused there: an iframe may have its own. */
+interface Normal { moments: Map<string, Baseline>; refused: Set<string> }
 
 export async function run(arg: string, options: RunOptions = {}): Promise<Report> {
   const known = pages.map((page) => page.id)
@@ -131,6 +133,7 @@ function checkProblem(error: unknown, moment: string, check: Check): Problem {
     return problem
   }
   if (name === 'TimeoutError') {
+    problem.late = true
     const wanted = /waiting for ((?:getBy|locator\().+?)(?: to be \w+)?$/m.exec(clean)?.[1]
     problem.message = wanted ? `could not use: ${wanted}` : `timed out: ${first}`
     return problem
@@ -144,15 +147,9 @@ function checkProblem(error: unknown, moment: string, check: Check): Problem {
 function deadline<T>(work: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Late()), PAGE_LIMIT)
+    timer = setTimeout(() => reject(new Stuck(`the page did not finish in ${PAGE_LIMIT / 1000} s`)), PAGE_LIMIT)
   })
   return Promise.race([work, late]).finally(() => clearTimeout(timer))
-}
-
-class Late extends Error {
-  constructor() {
-    super(`the page did not finish in ${PAGE_LIMIT / 1000} s`)
-  }
 }
 
 /** Runs the check on an open page. Returns what it threw, if anything, and the last moment it named. */
@@ -235,10 +232,11 @@ async function picture(page: Page, crop: Box, full: boolean): Promise<string> {
   return `data:image/png;base64,${png.toString('base64')}`
 }
 
-async function normal(browser: Browser, embed: Embed, check: Check): Promise<Map<string, Baseline>> {
+async function normal(browser: Browser, embed: Embed, check: Check): Promise<Normal> {
   const baselines = new Map<string, Baseline>()
-  const guest = await visit(browser, embed, polite, check)
+  let open: Guest | undefined
   try {
+    const guest = open = await visit(browser, embed, polite, check)
     const { moment, error } = await deadline(follow(guest, check, async (name) => {
       const started = Date.now()
       const parts = await look(guest.page, { atLeast: name === 'start' ? 1 : 0 })
@@ -255,12 +253,12 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Map
       const where = check.file ? basename(check.file) : 'the check'
       throw new PoliteError(`${failed}${where}${message.startsWith('line ') ? ' ' : ': '}${message}`)
     }
-    return baselines
+    return { moments: baselines, refused: new Set(guest.refused.map(tellRefused)) }
   } catch (error) {
-    if (error instanceof Late) throw new PoliteError(`${embed.name}: ${error.message.replace('the page', 'the normal page')}.`)
+    if (error instanceof Stuck) throw new PoliteError(`${embed.name}: ${error.message.replace('the page', 'the normal page')}.`)
     throw error
   } finally {
-    await guest.close()
+    await open?.close()
   }
 }
 
@@ -294,9 +292,19 @@ function counted(lines: string[]): string[] {
   return [...times].map(([line, n]) => n === 1 ? line : `${line} (${n} times)`)
 }
 
-async function rudely(
-  browser: Browser, embed: Embed, page: RudePage, check: Check, baselines: Map<string, Baseline>,
+/** Ran out of time although nothing was missing. That can also be a busy machine. */
+const doubtful = ({ problems }: PageResult) =>
+  problems.some((problem) => problem.late) && !problems.some((problem) => problem.kind === 'missing')
+
+async function rudely(...visit: Parameters<typeof once>): Promise<PageResult> {
+  const result = await once(...visit)
+  return doubtful(result) ? once(...visit) : result
+}
+
+async function once(
+  browser: Browser, embed: Embed, page: RudePage, check: Check, normal: Normal,
 ): Promise<PageResult> {
+  const baselines = normal.moments
   const seen: Problem[] = []
   const failed: Problem[] = []
   const shots: Shot[] = []
@@ -310,7 +318,7 @@ async function rudely(
       const baseline = baselines.get(name)
       if (!baseline) throw new Error(`the normal page never reached same('${name}')`)
       // A rude page gets the time the normal page needed, and some more.
-      const parts = await look(open.page, { atLeast: baseline.look.length, patience: Math.min(3000, baseline.took + 1500) })
+      const parts = await look(open.page, { atLeast: baseline.look.length, patience: baseline.took + 1500 })
       seen.push(...differ(baseline.look, parts, name))
       const rudeCrop = follows(baseline, parts)
       shots.push({
@@ -321,14 +329,14 @@ async function rudely(
     moment = outcome.moment
     if (outcome.error !== undefined) failed.push(checkProblem(outcome.error, moment, check))
   } catch (error) {
-    if (!(error instanceof Late)) throw error
+    if (!(error instanceof Stuck)) throw error
     failed.push({ kind: 'error', moment, message: error.message })
   } finally {
     await guest?.close()
   }
 
   // Causes first, then what they did to the look, then what a visitor could no longer do.
-  const refused: Problem[] = counted((guest?.refused ?? []).map(tellRefused))
+  const refused: Problem[] = counted((guest?.refused ?? []).map(tellRefused).filter((line) => !normal.refused.has(line)))
     .map((message) => ({ kind: 'refused', moment: 'start', message }))
   const errors: Problem[] = counted((guest?.errors ?? []).filter((e) => !/TrustedHTML|TrustedScript/.test(e)).map(tellError))
     .map((message) => ({ kind: 'error', moment: 'start', message }))

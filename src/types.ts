@@ -38,6 +38,7 @@ export interface Problem {
   actual?: string
   polite?: Box // where to draw the rings
   rude?: Box
+  late?: boolean // the check ran out of time
 }
 
 export interface Shot {
