@@ -145,3 +145,22 @@ test('what never stops animating is not reported as changed', async () => {
   await page.waitForTimeout(230)
   assert.deepEqual(differ(first, await look(page), 'start'), [])
 })
+
+test('a direction or an alignment that shows nowhere is not a change', async () => {
+  assert.deepEqual(await messages(button(), button('direction:rtl')), [])
+  assert.deepEqual(await messages(button('text-align:start'), button('text-align:center')), [
+    'button "Give feedback" changed: text-align start → center',
+  ])
+  const snug = 'position:fixed;left:0;top:0;'
+  assert.deepEqual(await messages(`<b style="${snug}">Staff</b>`, `<b style="${snug}text-align:center">Staff</b>`), [])
+})
+
+test('a direction that moves the question mark, or the place where typing starts, is a change', async () => {
+  const words = 'position:fixed;left:0;top:0;width:300px;text-align:left;'
+  assert.deepEqual(await messages(`<p style="${words}">How was it?</p>`, `<p style="${words}direction:rtl">How was it?</p>`), [
+    'p "How was it?" changed: direction ltr → rtl',
+  ])
+  assert.deepEqual(await messages('<input style="position:fixed">', '<input style="position:fixed;direction:rtl">'), [
+    'textbox changed: direction ltr → rtl',
+  ])
+})

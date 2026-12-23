@@ -21,6 +21,7 @@ export interface Part {
   name: string // 'button "Give feedback"'
   box: Box // in the window of the main page
   css: Record<string, string>
+  letters?: number[] // x and y of the first letters inside the box, to tell if a style shows at all
   flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
   moving?: boolean // never held still, so its box and text are not compared
   off?: boolean // outside the window

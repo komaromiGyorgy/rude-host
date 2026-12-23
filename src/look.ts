@@ -6,6 +6,7 @@ const TOLERANCE = 2
 
 interface Found {
   role: string; text: string; box: Box; css: Record<string, string>
+  letters: number[]
   anchored: boolean
   outer: Box // the embed's outermost element around the part
   surface: Box | null // the outermost element of the embed around the part that paints a box
@@ -58,6 +59,23 @@ function collect(styles: string[]): Found[] {
     return ownText || clean(element.getAttribute('title')) || clean(element.getAttribute('placeholder'))
   }
 
+  // Where the first letters of the element's own text sit inside its box.
+  function lettersOf(element: any, rect: DOMRect): number[] {
+    const places: number[] = []
+    const range = document.createRange()
+    const nodes = element.childNodes
+    for (let i = 0; i < nodes.length; i++) {
+      if (nodes[i].nodeType !== 3) continue
+      for (let at = 0; at < nodes[i].length && places.length < 80; at++) {
+        range.setStart(nodes[i], at)
+        range.setEnd(nodes[i], at + 1)
+        const letter = range.getBoundingClientRect()
+        if (letter.width) places.push(Math.round(letter.x - rect.x), Math.round(letter.y - rect.y))
+      }
+    }
+    return places
+  }
+
   const paints = (style: CSSStyleDeclaration) => style.boxShadow !== 'none' || parseFloat(style.borderTopWidth) > 0 ||
     !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)
 
@@ -95,7 +113,7 @@ function collect(styles: string[]): Found[] {
         const names = textual ? styles : tag === 'svg' ? ['color', 'opacity'] : ['opacity']
         const css: Record<string, string> = {}
         for (let i = 0; i < names.length; i++) css[names[i]!] = style.getPropertyValue(names[i]!)
-        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, anchored: held, outer: inside!, surface: painted })
+        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, letters: lettersOf(element, rect), anchored: held, outer: inside!, surface: painted })
       }
     }
 
@@ -187,7 +205,7 @@ async function sample(page: Page): Promise<Look> {
     const box = round(part.box)
     const sideways = box.x + box.width <= 0 || box.x >= window.width
     const off = sideways || (part.anchored && (box.y + box.height <= 0 || box.y >= window.height))
-    const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css }
+    const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css, letters: part.letters }
     if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
     if (off) result.off = true
     if (part.surface) result.surface = round(part.surface)
@@ -264,6 +282,14 @@ function shifted(dx: number, dy: number): string | undefined {
   return moves.length ? `moved ${moves.join(', ')}` : undefined
 }
 
+/** Styles that can change without any trace on the screen. */
+const QUIET = /^(direction|text-align|line-height) /
+/** Parts where they always show: they decide where typed text starts. */
+const FIELD = /^(textbox|combobox|searchbox|spinbutton)\b/
+
+const sameLetters = (a: number[] = [], b: number[] = []) =>
+  a.length === b.length && a.every((place, i) => Math.abs(place - b[i]!) <= TOLERANCE)
+
 const text = (name: string) => name.slice(role(name).length + 1)
 const pixels = (value: string) => value.replace(/(\d+\.\d{3,})px/g, (_, n) => `${Math.round(Number(n) * 100) / 100}px`)
 
@@ -296,7 +322,9 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
       for (const [name, from, to] of sizes) if (Math.abs(from - to) > TOLERANCE) place.push(`${name} ${from} → ${to}`)
       shift = shifted(b.x - a.x, b.y - a.y)
     }
-    if (style.length || place.length) changes.push({ part, other, style, place, shift })
+    const shows = place.length || FIELD.test(part.name) || (!moving && !sameLetters(part.letters, other.letters))
+    const told = shows ? style : style.filter((change) => !QUIET.test(change))
+    if (told.length || place.length) changes.push({ part, other, style: told, place, shift })
   }
 
   // Parts that did nothing but move by the same amount are told once, like any other shared change.
