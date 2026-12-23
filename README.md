@@ -109,7 +109,7 @@ Every page is answered from memory at `https://host.test`, and your local files 
 
 The embed first goes on a normal page. On each rude page, rude-host compares the visible texts and controls with that: which are there, where, how big, and in what colour, font, size, spacing, alignment, case, direction and opacity. Differences up to 2 px are ignored, and so is a direction, an alignment or a line height that shows nowhere. A text that can be read on the normal page, but has the same colour as what is behind it on the rude page, is reported too. Parts that scroll with the page are placed relative to the embed, so a page that only pushes your embed down is not a problem. It also reports what the browser's security policy refused, errors your script threw, and what your check found. A refused style is left out when all pictures are the same as on the normal page, because then the embed had another way. When a check runs out of time although nothing was missing, the page is tried once more.
 
-Once more on the normal page, with and without the embed, it says if the embed leaves more than one new name on `window` or changes the page's own elements.
+It also opens the normal page once with and once without the embed, and says if the embed leaves more than one new name on `window` or changes the page's own elements.
 
 The Prototype.js page uses the real file from Rails 2.3.18. It is in `src/vendor/` with its licence.
 
