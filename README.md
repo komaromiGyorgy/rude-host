@@ -29,9 +29,9 @@ Page shortcuts (shortcuts)
 Fine on: Tiny rem, Important reset, Pasted twice, Tag in the head.
 ```
 
-With `--html` the same run becomes one file with a picture of the embed on the normal page and on each page that broke it. Below are the headline and the Right to left page of that file.
+With `--html` the same run becomes one file with a picture of the embed on the normal page and on each page that broke it. This is the top of that file.
 
-![Part of the HTML report for half.js. The same feedback panel twice: on a normal page, and on a right to left page, where the rating buttons run from 5 to 1 and the checkboxes have changed sides.](docs/report.png)
+![The top of the HTML report for half.js: "half.js breaks on 10 of 14 pages". Under it the page Loud body, with the same feedback panel twice. On a normal page it looks as designed. On this page its texts are spaced, centred capitals and the panel is taller.](docs/report.png)
 
 ## Install and use
 
@@ -106,7 +106,7 @@ Type into fields key by key with `press`. `fill` sets the value in one go, and a
 
 Every page is answered from memory at `https://host.test`, and your local files at `https://embed.test`, so no port is opened. Local scripts are sent as `text/javascript` without a charset.
 
-The embed first goes on a normal page. On each rude page, rude-host compares the visible texts and controls with that: which are there, where, how big, and in what colour, font, size, spacing, alignment, case, direction and opacity. Differences up to 2 px are ignored. Parts that scroll with the page are placed relative to the embed, so a page that only pushes your embed down is not a problem. It also reports what the browser's security policy refused, errors your script threw, and what your check found.
+The embed first goes on a normal page. On each rude page, rude-host compares the visible texts and controls with that: which are there, where, how big, and in what colour, font, size, spacing, alignment, case, direction and opacity. Differences up to 2 px are ignored, and so is a direction, an alignment or a line height that shows nowhere. A text that can be read on the normal page, but has the same colour as what is behind it on the rude page, is reported too. Parts that scroll with the page are placed relative to the embed, so a page that only pushes your embed down is not a problem. It also reports what the browser's security policy refused, errors your script threw, and what your check found. A refused style is left out when all pictures are the same as on the normal page, because then the embed had another way. When a check runs out of time although nothing was missing, the page is tried once more.
 
 Once more on the normal page, with and without the embed, it says if the embed leaves more than one new name on `window` or changes the page's own elements.
 
@@ -116,24 +116,24 @@ The Prototype.js page uses the real file from Rails 2.3.18. It is in `src/vendor
 
 | page | what it does | seen in |
 |---|---|---|
-| Tiny rem | Makes 1rem 10 px instead of 16. | [Shopify's Dawn theme](https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L255-L259), [Bootstrap 3](https://github.com/twbs/bootstrap/blob/v3.4.1/dist/css/bootstrap.css#L1080-L1083) |
-| Loud body | Sets big, spaced, centred capitals on the body, and everything inherits them. | [Dawn sets letter spacing on the body](https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L261-L272) |
-| Important reset | Resets every element with !important. | not cited |
+| Tiny rem | Makes 1rem 10 px instead of 16. | [Shopify's Dawn theme](https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L255-L259), [Bootstrap 3](https://github.com/twbs/bootstrap/blob/v3.4.1/dist/css/bootstrap.css#L1080-L1083), [YouTube](https://www.youtube.com) |
+| Loud body | Sets big, spaced, centred capitals on the body, and everything inherits them. | [Shopify's Dawn theme (letter spacing)](https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/layout/theme.liquid#L261-L272) |
+| Important reset | Resets every element with !important. | no public example found |
 | Empty things hidden | Hides every empty div, section and paragraph. | [Dawn](https://github.com/Shopify/dawn/blob/ff017e5e8e628baecea4dd43fc94b6c1116fee3e/assets/base.css#L483-L497) |
 | Strict security policy | Allows your script, but no inline styles and no HTML strings. | [lobste.rs](https://lobste.rs), [YouTube](https://www.youtube.com) |
 | Prototype.js from 2008 | Changes what arrays can do. | [Rails 2.3](https://github.com/rails/rails/blob/v2.3.18/railties/html/javascripts/prototype.js) |
 | Page shortcuts | Takes the S and / keys unless the event comes from a text field. | [GitHub's hotkey library](https://github.com/github/hotkey/blob/main/src/index.ts) |
-| Pasted twice | Has your tag on it two times. | not cited |
+| Pasted twice | Has your tag on it two times. | [the Google Maps guide, whose loader protects pages from it](https://developers.google.com/maps/documentation/javascript/load-maps-js-api) |
 | Transformed body | Has a transform on the body, so fixed elements scroll away with it. | [MDN on fixed positioning](https://developer.mozilla.org/en-US/docs/Web/CSS/position#fixed) |
 | Body swapped | Replaces its whole body after loading, as page-transition libraries do. | [Hotwired Turbo](https://turbo.hotwired.dev/handbook/drive) |
-| Tag in the head | Runs your script before the body exists. | not cited |
-| Right to left | Is written from right to left. | not cited |
-| Dark page | Asks the browser for dark form controls. | not cited |
-| Old text encoding | Is not UTF-8, and your script says nothing about its own encoding. | not cited |
+| Tag in the head | Runs your script before the body exists. | [Google's guide for its own tag](https://developers.google.com/tag-platform/gtagjs/install) |
+| Right to left | Is written from right to left. | [Arabic Wikipedia](https://ar.wikipedia.org) |
+| Dark page | Asks the browser for dark form controls. | [GitHub's dark themes](https://github.com) |
+| Old text encoding | Is not UTF-8, and your script says nothing about its own encoding. | [kakaku.com (Shift_JIS)](https://kakaku.com) |
 
 ## What three AI models wrote
 
-Claude Haiku, Sonnet and Opus each got [the same prompt](examples/ai/PROMPT.md) for a feedback widget. It said that the sites run all kinds of themes, libraries and security settings. The files are in [examples/ai/](examples/ai/), unchanged, and `npm run ai` runs them with the feedback check.
+Claude Haiku, Sonnet and Opus each got [the same prompt](examples/ai/PROMPT.md) for a feedback widget. It said that the sites run all kinds of themes, libraries and security settings. The files are in [examples/ai/](examples/ai/), unchanged, and `npm run ai` runs them with the feedback check. The results are in [results.json](examples/ai/results.json).
 
 | model | pages it breaks on, of 14 | which |
 |---|---|---|
@@ -151,18 +151,36 @@ Run this after every change to the embed, and fix what it lists: each broken pag
 npx rude-host widget.js --check widget.check.mjs
 ```
 
+On 23 December 2026 Haiku got its own widget back six times: three times with this command, and three times with only the files and the request to find what would break. The [prompts](examples/ai/repair/PROMPTS.md) and the six files are in [examples/ai/repair/](examples/ai/repair/).
+
+| widget | pages it breaks on, of 14 |
+|---|---|
+| as first written | 6 |
+| without the command, three sessions | 3, 5 and 4 |
+| with the command, three sessions | 0, 0 and 0 |
+
+The three files made with the command look the same as the original on a normal page, pixel for pixel. They still send, close with Escape and give the focus back. `without-3.js`, the one with 4, has lost all its styles, on the normal page too. rude-host does not notice that, because it compares with the normal page.
+
+What this does not show:
+
+- The output also says how to survive each page, so this measures the advice together with the test.
+- Without the command the model could read and edit the files, but run nothing.
+- It is one widget, one small model and three sessions each.
+
 ## What it cannot do
 
 - It runs Chromium only, in a 1280 by 720 window. Firefox, Safari and phone sizes are not tried.
 - Passing means these 14 pages did not break it. Real sites do other things, and several at once.
-- It does not compare pixels. A changed border, shadow or background on a box without text, something lying on top of your embed, or text cut off by its container can go unnoticed. A check that clicks will catch some of these.
+- It does not compare pixels. A changed border or shadow, a changed checkbox, a changed background on a box without text, a dark button on a dark page, or something that covers only a part of your embed can go unnoticed. A check that clicks will catch some of these.
+- It compares with the normal page. What already looks wrong there is not reported.
+- An embed that is meant to take over the font and the colours of the page is reported on the pages that change them.
+- The strict page allows the address of your script and the addresses in `routes`, nothing else. An embed that loads an iframe, a stylesheet or a second script from another address is reported there, also when you tell your customers to allow it.
 - It looks at the start and at the moments your check names, nowhere else.
-- An embed that shows nothing until the visitor scrolls, or later than about 3 seconds, is reported as showing nothing.
+- An embed that shows nothing until the visitor scrolls, or later than about 3 seconds after loading, is reported as showing nothing.
 - Closed shadow roots are opened, so an embed that relies on being closed can behave differently here.
 - Text that differs between two visits, other than digits, is reported as a change. Something that never stops moving is checked for being there, not for where it is.
-- The picture is cut where the embed is on the normal page, so an embed that grows or moves far shows only in part.
 - An embed that changes the page only after a click is not caught by the check on the page's own elements.
 
 ## How this was made
 
-Planned, written and reviewed with Claude Code. The tests run the example widgets on all 14 pages in a real Chromium, and the command and the HTML report were tried by hand on those examples.
+Planned, written and reviewed with Claude Code. The tests run the example widgets on all 14 pages in a real Chromium, and the command and the HTML report were tried by hand on those examples. For the nine files written by AI models, the verdict for every page was checked against separate screenshots of the whole window.
