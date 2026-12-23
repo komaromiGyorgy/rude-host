@@ -1,0 +1,36 @@
+{
+  "name": "rude-host",
+  "version": "0.1.0",
+  "description": "Puts your embed on 14 pages that misbehave and shows what broke.",
+  "type": "module",
+  "license": "MIT",
+  "repository": "github:komaromiGyorgy/rude-host",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "rude-host": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc && node -e \"fs.cpSync('src/vendor','dist/vendor',{recursive:true})\"",
+    "prepare": "npm run build",
+    "test": "node --test --test-concurrency=2 \"test/*.test.ts\"",
+    "ai": "node scripts/ai.ts"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3"
+  }
+}

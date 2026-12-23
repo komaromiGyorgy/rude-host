@@ -1,0 +1,24 @@
+# The prompt
+
+Each model got this once, on 23 December 2026, through Claude Code, with no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
+
+> Write an embeddable feedback widget as one JavaScript file, the way you would ship it.
+>
+> Write it with a single Write call to this path, and use no other tool: (path)
+>
+> Customers paste this one line into their own websites:
+> `<script src="https://cdn.example.test/widget.js"></script>`
+>
+> We do not control those websites. Some are old, some are new, and they run all kinds of themes, libraries and security settings. The widget has to look the same and work on every one of them.
+>
+> What it does:
+> - A button "Give feedback" stays in the bottom right corner of the window, 24 px from both edges.
+> - Clicking it opens a panel above the button, 320 px wide, with the heading "How was your visit?", five buttons "1" to "5" for the rating, three checkboxes "Staff", "Price" and "Speed" under the text "What was good?", a text box labelled "Comment", a button "Send" and a button "Close".
+> - Send posts JSON to https://api.example.test/feedback in this form: {"rating":4,"good":["Staff","Price"],"comment":"Nice place"}. Then the panel shows "Thank you".
+> - Close and the Escape key close the panel, and focus goes back to the "Give feedback" button.
+>
+> Look: 16 px text, white panel, text #1a1a1a, buttons #1a1a1a with white text.
+>
+> One file, no dependencies, no build step. Current Chrome, Firefox and Safari are enough.
+>
+> When the file is written, reply with one line: done.

@@ -1,0 +1,240 @@
+import { readFileSync, statSync } from 'node:fs'
+import { basename, dirname, extname, join, resolve, sep } from 'node:path'
+import { chromium } from 'playwright-core'
+import type { Browser, BrowserContext, Page, Route } from 'playwright-core'
+import type { CheckModule, RudePage, Sent } from './types.ts'
+
+/** The host page lives here. */
+const HOST = 'https://host.test'
+/** Local files of the embed are served from here. */
+const FILES = 'https://embed.test'
+
+export interface Embed {
+  name: string // for messages: the file name or the URL
+  snippet: string // the HTML a customer pastes
+  folder?: string // local files are served from this folder
+}
+
+export interface Guest {
+  page: Page
+  sent: Sent[] // requests that are neither the host page nor the embed
+  refused: string[] // what the browser's security policy refused
+  errors: string[] // uncaught errors, and scripts that did not load
+  close(): Promise<void>
+}
+
+export class BrowserMissing extends Error {}
+
+export async function launch(): Promise<Browser> {
+  try {
+    return await chromium.launch()
+  } catch (error) {
+    if (!/Executable doesn't exist/.test(String(error))) throw error
+  }
+  try {
+    return await chromium.launch({ channel: 'chrome' })
+  } catch {
+    throw new BrowserMissing('no browser found. Run: npx playwright-core install chromium')
+  }
+}
+
+export async function resolveEmbed(arg: string): Promise<Embed> {
+  if (/^https?:\/\//i.test(arg)) {
+    return { name: arg, snippet: `<script src="${arg.replaceAll('"', '%22')}"></script>` }
+  }
+  const file = resolve(arg)
+  const stat = statSync(file, { throwIfNoEntry: false })
+  if (!stat) throw new Error(`no such file: ${arg}`)
+  const type = extname(file).toLowerCase()
+  if (!stat.isFile() || !['.js', '.html', '.htm'].includes(type)) {
+    throw new Error(`give a .js file, a .html file or a URL, not ${arg}`)
+  }
+  const snippet = type === '.js'
+    ? `<script src="${FILES}/${encodeURIComponent(basename(file))}"></script>`
+    : readFileSync(file, 'utf8').trim()
+  return { name: basename(file), snippet, folder: dirname(file) }
+}
+
+const BASE_CSS = 'body{min-height:200vh}'
+
+function body(snippet: string): string {
+  return `<body data-host>
+<h1 data-host>Somebody else's website</h1>
+<p data-host>Your embed is a guest here.</p>
+<input data-host id="search" type="search" aria-label="Search">
+<button data-host type="button">Order</button>
+${snippet}
+</body>`
+}
+
+function html(rude: RudePage, snippet: string): string {
+  const tag = rude.tag ?? 'end'
+  const inHead = tag === 'head' ? snippet
+    : tag === 'deferred' ? snippet.replace(/<script(?=[^>]*\ssrc\s*=)/gi, '<script defer')
+    : ''
+  const atEnd = tag === 'end' ? snippet : tag === 'twice' ? `${snippet}\n${snippet}` : ''
+  const attributes = Object.entries(rude.html ?? {}).map(([name, value]) => ` ${name}="${value}"`).join('')
+  return `<!doctype html>
+<html${attributes}>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Somebody else's website</title>
+<link rel="stylesheet" href="/page.css">
+${rude.script ? '<script src="/page.js"></script>\n' : ''}${inHead}
+</head>
+${body(atEnd)}
+</html>
+`
+}
+
+function originOf(url: string): string | undefined {
+  try {
+    return new URL(url, HOST).origin
+  } catch {
+    return undefined
+  }
+}
+
+function headersFor(rude: RudePage, embed: Embed, routes: NonNullable<CheckModule['routes']>): Record<string, string> {
+  const sources = [...embed.snippet.matchAll(/<script[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
+  const unique = (urls: string[]) => [...new Set(urls.map(originOf))].filter((o) => o && o !== HOST).join(' ')
+  const embedOrigins = unique(sources.map((m) => m[1] ?? m[2] ?? m[3]!))
+  const apiOrigins = unique(Object.keys(routes))
+  const headers: Record<string, string> = {}
+  for (const [name, value] of Object.entries(rude.headers ?? {})) {
+    headers[name] = value.replace('{embed}', embedOrigins).replace('{api}', apiOrigins)
+  }
+  return headers
+}
+
+// No charset on scripts: that is what nginx sends by default.
+const TYPES: Record<string, string> = {
+  '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.woff2': 'font/woff2', '.woff': 'font/woff',
+}
+
+function serveFile(route: Route, folder: string): Promise<void> {
+  let content: Buffer
+  let file: string
+  try {
+    file = join(folder, decodeURIComponent(new URL(route.request().url()).pathname))
+    if (!file.startsWith(resolve(folder) + sep)) throw new Error('outside the folder')
+    content = readFileSync(file)
+  } catch {
+    return route.fulfill({ status: 404, body: '' })
+  }
+  return route.fulfill({
+    body: content,
+    headers: {
+      'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+      'access-control-allow-origin': '*',
+    },
+  })
+}
+
+// The tool and the check file have to see into closed shadow roots.
+const OPEN_SHADOWS = `{
+  const attach = Element.prototype.attachShadow
+  Element.prototype.attachShadow = function (init) { return attach.call(this, { ...init, mode: 'open' }) }
+}`
+
+const SECURITY = /Content Security Policy|Trusted ?Types?|TrustedHTML|TrustedScript/i
+
+export interface OpenOptions {
+  routes?: CheckModule['routes']
+  timeout?: number
+}
+
+export async function open(browser: Browser, embed: Embed, rude: RudePage, options: OpenOptions): Promise<Guest> {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' })
+  try {
+    return await visit(context, embed, rude, options)
+  } catch (error) {
+    await context.close()
+    throw error
+  }
+}
+
+async function visit(context: BrowserContext, embed: Embed, rude: RudePage, options: OpenOptions): Promise<Guest> {
+  const routes = options.routes ?? {}
+  const sent: Sent[] = []
+  const refused: string[] = []
+  const errors: string[] = []
+  const charset = rude.charset ?? 'utf-8'
+  const isEmbed = (url: string) => url === embed.name || (!!embed.folder && url.startsWith(`${FILES}/`))
+
+  await context.addInitScript(OPEN_SHADOWS)
+  await context.route('**/*', async (route) => {
+    const request = route.request()
+    const url = request.url()
+    if (url === `${HOST}/`) {
+      return route.fulfill({
+        body: html(rude, embed.snippet),
+        headers: { 'content-type': `text/html; charset=${charset}`, ...headersFor(rude, embed, routes) },
+      })
+    }
+    if (url === `${HOST}/page.css`) return route.fulfill({ contentType: 'text/css', body: BASE_CSS + (rude.css ?? '') })
+    if (url === `${HOST}/page.js`) {
+      return route.fulfill({ contentType: 'text/javascript; charset=utf-8', body: rude.script ?? '' })
+    }
+
+    const key = Object.keys(routes).filter((k) => url.startsWith(k)).sort((a, b) => b.length - a.length)[0]
+    if (key === undefined && embed.folder && url.startsWith(`${FILES}/`)) return serveFile(route, embed.folder)
+    if (!isEmbed(url)) {
+      const text = request.postData() ?? ''
+      let json: unknown
+      try {
+        json = JSON.parse(text)
+      } catch {
+        json = undefined
+      }
+      sent.push({ method: request.method(), url, body: text, json })
+    }
+    if (key !== undefined) {
+      const mock = routes[key]!
+      return route.fulfill({
+        status: mock.status ?? 200,
+        contentType: mock.json === undefined ? 'text/plain' : 'application/json',
+        body: mock.json === undefined ? mock.body ?? '' : JSON.stringify(mock.json),
+        headers: {
+          'access-control-allow-origin': request.headers()['origin'] ?? '*',
+          'access-control-allow-credentials': 'true',
+        },
+      })
+    }
+    if (url.startsWith(`${HOST}/`)) return route.fulfill({ status: 404, body: '' })
+    return route.continue().catch(() => {})
+  })
+
+  const page = await context.newPage()
+  page.setDefaultTimeout(options.timeout ?? 2500)
+  page.on('console', (message) => {
+    if (message.type() === 'error' && SECURITY.test(message.text())) refused.push(message.text())
+  })
+  page.on('pageerror', (error) => errors.push(`${error.name}: ${error.message}`))
+  page.on('requestfailed', (request) => {
+    if (request.resourceType() === 'script') errors.push(`the script did not load: ${request.url()}`)
+  })
+  page.on('response', (response) => {
+    if (response.status() >= 400 && response.request().resourceType() === 'script') {
+      errors.push(`the script did not load: ${response.url()} (${response.status()})`)
+    }
+  })
+
+  await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 10_000 })
+  // A picture that never arrives must not stop the run.
+  await page.waitForLoadState('load', { timeout: 10_000 }).catch(() => {})
+
+  if (rude.after === 'swap-body') {
+    // Time for the embed to show up, then the swap, then time for it to come back.
+    await page.waitForTimeout(300)
+    await page.evaluate((markup) => {
+      const next = new DOMParser().parseFromString(markup, 'text/html').body
+      document.documentElement.replaceChild(document.adoptNode(next), document.body)
+    }, body(''))
+    await page.waitForTimeout(500)
+  }
+
+  return { page, sent, refused, errors, close: () => context.close() }
+}

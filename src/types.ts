@@ -1,0 +1,68 @@
+import type { Page } from 'playwright-core'
+
+export interface Box { x: number; y: number; width: number; height: number }
+
+export interface RudePage {
+  id: string
+  title: string
+  does: string
+  survive: string
+  links: { text: string; url: string }[]
+  css?: string
+  script?: string
+  headers?: Record<string, string>
+  html?: Record<string, string> // attributes on <html>
+  tag?: 'end' | 'head' | 'twice' | 'deferred'
+  charset?: string
+  after?: 'swap-body'
+}
+
+export interface Part {
+  name: string // 'button "Give feedback"'
+  box: Box // in the window of the main page
+  css: Record<string, string>
+  flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
+  moving?: boolean // never held still, so its box is not compared
+}
+
+export type Look = Part[]
+
+export interface Problem {
+  kind: 'missing' | 'extra' | 'changed' | 'check' | 'refused' | 'error'
+  moment: string // 'start', or the name given to same()
+  message: string // one line, plain words
+  expected?: string
+  actual?: string
+  polite?: Box // where to draw the rings
+  rude?: Box
+}
+
+export interface Shot {
+  moment: string
+  polite: string // data URL
+  rude: string // data URL, same size of crop
+  crop: Box // the part of the window in `polite`
+  rudeCrop: Box // the same as `crop`, unless the embed scrolls with the page and was pushed elsewhere
+}
+
+export interface PageResult { page: RudePage; ok: boolean; problems: Problem[]; shots: Shot[] }
+
+export interface Report {
+  embed: string
+  browser: string
+  date: string
+  results: PageResult[]
+  manners: string[]
+}
+
+export interface CheckModule {
+  default?: (tools: {
+    page: Page
+    same: (moment: string) => Promise<void>
+    sent: (urlPart: string) => Promise<Sent[]>
+  }) => Promise<void>
+  routes?: Record<string, { status?: number; json?: unknown; body?: string }> // key: URL or start of a URL
+  timeout?: number // per action, default 2500 ms
+}
+
+export interface Sent { method: string; url: string; body: string; json: any }

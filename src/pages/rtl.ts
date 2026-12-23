@@ -1,0 +1,12 @@
+import type { RudePage } from '../types.ts'
+
+const page: RudePage = {
+  id: 'rtl',
+  title: 'Right to left',
+  does: 'Is written from right to left.',
+  survive: 'Direction is inherited, and `all: initial` does not reset it. Set `direction` yourself.',
+  links: [],
+  html: { dir: 'rtl', lang: 'ar' },
+}
+
+export default page
