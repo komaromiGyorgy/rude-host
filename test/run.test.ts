@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { join } from 'node:path'
+import { PoliteError, run } from '../src/run.ts'
+import { button, folder } from './fixtures.ts'
+
+const dir = folder({
+  'button.js': button,
+  'throws.js': `throw new Error('boom')`,
+  'nothing.js': `// shows nothing`,
+  'lazy.js': `addEventListener('scroll', () => document.body.append(document.createElement('button')))`,
+  'clock.js': `
+    addEventListener('DOMContentLoaded', () => {
+      const p = document.createElement('p')
+      p.setAttribute('style', 'position:fixed;right:24px;bottom:24px;margin:0;width:200px')
+      document.body.append(p)
+      setInterval(() => { p.textContent = 'Time ' + Math.floor(performance.now()) }, 50)
+    })`,
+  'inline.js': `
+    const box = document.createElement('div')
+    box.setAttribute('style', 'all:initial;display:block')
+    const b = document.createElement('button')
+    b.textContent = 'Book'
+    box.append(b)
+    document.currentScript.before(box)`,
+  'frame.js': `
+    addEventListener('DOMContentLoaded', () => {
+      const frame = document.createElement('iframe')
+      frame.setAttribute('style', 'position:fixed;right:24px;bottom:24px;width:200px;height:80px;border:0')
+      frame.srcdoc = '<button>Chat</button>'
+      document.body.append(frame)
+    })`,
+  'throws.check.js': `export default async function check() {\n  const nothing = undefined\n  nothing.click()\n}\n`,
+  'syntax.check.js': `export default async function check() {\n  const = 1\n}\n`,
+  'wrong.check.js': `import assert from 'node:assert/strict'\nexport default async ({ page }) => {\n  assert.equal(await page.locator('[data-host]#search').evaluate((e) => getComputedStyle(document.documentElement).direction), 'ltr')\n}\n`,
+})
+const file = (name: string) => join(dir, name)
+
+async function politely(embed: string, options = {}): Promise<string> {
+  try {
+    await run(file(embed), options)
+  } catch (error) {
+    assert.ok(error instanceof PoliteError, String(error))
+    return error.message
+  }
+  assert.fail('no PoliteError')
+}
+
+test('an embed that throws on the normal page rejects with PoliteError', async () => {
+  assert.match(await politely('throws.js'), /throws\.js already fails on a normal page: the script threw: Error: boom/)
+})
+
+test('an embed that shows nothing, now or until the user scrolls, is told so once', async () => {
+  assert.equal(await politely('nothing.js'), 'nothing.js shows nothing on a normal page.')
+  assert.equal(await politely('lazy.js'), 'lazy.js shows nothing on a normal page.')
+})
+
+test('an unknown page id names the known ones', async () => {
+  await assert.rejects(run(file('button.js'), { only: ['nope'] }), /unknown page "nope".*tiny-rem.*old-charset/)
+})
+
+test('a check that throws a plain error shows its message and line', async () => {
+  const message = await politely('button.js', { check: file('throws.check.js') })
+  assert.match(message, /throws\.check\.js line 3: TypeError: Cannot read properties of undefined/)
+  assert.doesNotMatch(message, /run\.ts|\n\s+at /)
+})
+
+test('a check with a syntax error shows its message and line', async () => {
+  await assert.rejects(run(file('button.js'), { check: file('syntax.check.js') }), (error: Error) => {
+    assert.match(error.message, /syntax\.check\.js line 2: SyntaxError: /)
+    assert.doesNotMatch(error.message, /\n\s+at /)
+    return true
+  })
+})
+
+test('a check that fails only on a rude page is a problem of that page', async () => {
+  const report = await run(file('button.js'), { check: file('wrong.check.js'), only: ['rtl', 'tiny-rem'] })
+  assert.deepEqual(report.results.map((r) => [r.page.id, r.ok]), [['tiny-rem', true], ['rtl', false]])
+  assert.deepEqual(report.results[1]!.problems.filter((p) => p.kind === 'check').map((p) => [p.kind, p.expected, p.actual]), [['check', 'ltr', 'rtl']])
+})
+
+test('a check can be an object, and a missing element is named', async () => {
+  const report = await run(file('button.js'), {
+    only: ['hidden-empties', 'twice'],
+    check: { default: async ({ page }) => { await page.getByRole('button', { name: 'Give feedback' }).click() }, timeout: 500 },
+  })
+  assert.deepEqual(report.results[0]!.problems, [])
+  assert.deepEqual(report.results[1]!.problems.map((p) => p.message), [
+    'button "Give feedback" (2) should not be there',
+    "could not use: getByRole('button', { name: 'Give feedback' }) matches 2 elements",
+  ])
+})
+
+test('what the security policy refused is told in plain words', async () => {
+  const styled = folder({ 'styled.js': button.replace("document.body.append(b)", "document.body.append(b)\n  b.insertAdjacentHTML('beforeend', '<i>!</i>')") })
+  const report = await run(join(styled, 'styled.js'), { only: ['strict-csp'] })
+  const refused = report.results[0]!.problems.filter((p) => p.kind === 'refused').map((p) => p.message)
+  assert.deepEqual(refused, [
+    'the security policy refused an inline style',
+    'the security policy refused an HTML string (Trusted Types)',
+  ])
+})
+
+test('a clock does not break every page, and does not hang the run', async () => {
+  const report = await run(file('clock.js'), { only: ['tiny-rem'] })
+  assert.deepEqual(report.results[0]!.problems, [])
+})
+
+test('an embed that sits in the text of the page is not broken by where the page puts it', async () => {
+  const report = await run(file('inline.js'), { only: ['loud-body'] })
+  assert.deepEqual(report.results[0]!.problems.map((p) => p.message), [])
+  assert.equal(report.results[0]!.shots[0]!.crop.width, report.results[0]!.shots[0]!.rudeCrop.width)
+})
+
+test('an embed inside an iframe is looked at', async () => {
+  const report = await run(file('frame.js'), { only: ['dark'] })
+  assert.equal(report.results[0]!.shots.length, 1)
+  assert.ok(report.results[0]!.shots[0]!.crop.x > 900)
+})
+

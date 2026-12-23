@@ -14,6 +14,7 @@ before(async () => {
 after(() => browser.close())
 
 async function seen(html: string): Promise<Look> {
+  await page.goto('about:blank') // no timers left over from the test before
   await page.setContent(`<!doctype html><body data-host style="margin:0">${html}</body>`)
   return look(page)
 }
@@ -125,4 +126,14 @@ test('an embed that redraws a clock every 50 ms still gets a look', async () => 
   assert.equal(first.length, 1)
   await page.waitForTimeout(120)
   assert.deepEqual(differ(first, await look(page), 'start'), [])
+})
+
+test('parts that all moved by the same amount are one problem', async () => {
+  const three = (place: string) => `<div style="position:fixed;${place}"><p>one</p><p>two</p><p>three</p></div>`
+  assert.deepEqual(await messages(three('left:100px;top:100px'), three('left:92px;top:92px')), [
+    '3 parts changed: moved 8 px left, 8 px up',
+  ])
+  assert.deepEqual(await messages(three('left:100px;top:100px'), three('left:100px;top:140px')), [
+    '3 parts changed: moved 40 px down',
+  ])
 })

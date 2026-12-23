@@ -236,6 +236,13 @@ function pair(polite: Look, rude: Look): { pairs: [Part, Part, boolean][]; missi
   return { pairs, missing, extra }
 }
 
+function shifted(dx: number, dy: number): string | undefined {
+  const moves = []
+  if (Math.abs(dx) > TOLERANCE) moves.push(`${Math.abs(dx)} px ${dx < 0 ? 'left' : 'right'}`)
+  if (Math.abs(dy) > TOLERANCE) moves.push(`${Math.abs(dy)} px ${dy < 0 ? 'up' : 'down'}`)
+  return moves.length ? `moved ${moves.join(', ')}` : undefined
+}
+
 const text = (name: string) => name.slice(role(name).length + 1)
 const pixels = (value: string) => value.replace(/(\d+\.\d{3,})px/g, (_, n) => `${Math.round(Number(n) * 100) / 100}px`)
 
@@ -249,10 +256,11 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
   ))
 
   const off: Problem[] = []
-  const changes: { part: Part; other: Part; style: string[]; place: string[] }[] = []
+  const changes: { part: Part; other: Part; style: string[]; place: string[]; shift?: string }[] = []
   for (const [part, other, renamed] of pairs) {
     const style: string[] = []
     const place: string[] = []
+    let shift: string | undefined
     const moving = part.moving || other.moving
     if (renamed && !moving) style.push(`text ${text(part.name)} → ${text(other.name)}`)
     for (const name in part.css) {
@@ -265,8 +273,23 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
       const [a, b] = part.flow && other.flow ? [part.flow, other.flow] : [part.box, other.box]
       const sizes = [['x', a.x, b.x], ['y', a.y, b.y], ['width', part.box.width, other.box.width], ['height', part.box.height, other.box.height]] as const
       for (const [name, from, to] of sizes) if (Math.abs(from - to) > TOLERANCE) place.push(`${name} ${from} → ${to}`)
+      shift = shifted(b.x - a.x, b.y - a.y)
     }
-    if (style.length || place.length) changes.push({ part, other, style, place })
+    if (style.length || place.length) changes.push({ part, other, style, place, shift })
+  }
+
+  // Parts that did nothing but move by the same amount are told once, like any other shared change.
+  const shifts = new Map<string, typeof changes>()
+  for (const change of changes) {
+    if (change.style.length || !change.shift) continue
+    shifts.set(change.shift, [...shifts.get(change.shift) ?? [], change])
+  }
+  for (const [shift, moved] of shifts) {
+    if (moved.length < 2) continue
+    for (const change of moved) {
+      change.style.push(shift)
+      change.place = change.place.filter((line) => !/^[xy] /.test(line))
+    }
   }
 
   // Changes that exactly the same parts share are told once.
@@ -296,8 +319,9 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
   changes.forEach(({ part, other, style, place }, index) => {
     const grouped = [...groups.values()].filter((group) => group.members.includes(index)).flatMap((group) => group.changes)
     const own = style.filter((change) => !grouped.includes(change))
-    // A part that only moved because of what its group says is not told again.
-    if (grouped.length && !own.length) return
+    // A part that only moved or grew because of what its group says is not told again.
+    const onlyMoved = grouped.every((change) => change.startsWith('moved '))
+    if (grouped.length && !own.length && (!onlyMoved || !place.length)) return
     alone.push({
       kind: 'changed', moment, message: `${part.name} changed: ${[...own, ...place].join(', ')}`,
       polite: part.box, rude: other.box,
