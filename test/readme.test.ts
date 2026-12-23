@@ -103,7 +103,9 @@ test('every page is in the table, in the words of the tool', () => {
 test('the finding in the README is what the terminal says, and half.js breaks where it says', async () => {
   const report = await run(join(root, 'examples/feedback/half.js'), { check: join(root, 'examples/feedback/feedback.check.js') })
   const [, shown] = /^( *)```\n(.*?)^ *```$/ms.exec(readme.slice(readme.indexOf('**Read what broke.**')))!.slice(1)
-  assert.ok(text(report).includes(shown!.replace(/^ {3}/gm, '')), shown)
+  // The README breaks the long line, as a terminal would.
+  const flat = (said: string) => said.replace(/\s+/g, ' ').trim()
+  assert.ok(flat(text(report)).includes(flat(shown!)), shown)
   const broken = report.results.filter((result) => !result.ok).length
   assert.ok(readme.includes(`It still breaks on ${broken} of the ${pages.length}.`))
 })

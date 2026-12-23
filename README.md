@@ -43,7 +43,9 @@ You need Node 22.18 or newer.
    Page shortcuts (shortcuts)
      panel check: expected "It was so-so / fine", got "It wa o-o  fine"
      This page: takes the S and / keys unless the event comes from a text field.
-     To survive it: An event that leaves a shadow root seems to come from its host element, so the page cannot see your text field. Stop keydown, keypress and keyup at the root of the embed.
+     To survive it: An event that leaves a shadow root seems to come from its host
+       element, so the page cannot see your text field. Stop keydown, keypress and
+       keyup at the root of the embed.
    ```
 
    In this example the visitor typed "It was so-so / fine", and the page took every S and every slash for its own shortcuts.
