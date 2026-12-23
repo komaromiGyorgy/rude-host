@@ -64,6 +64,7 @@ export interface Report {
 }
 
 export interface CheckModule {
+  ready?: (tools: { page: Page }) => unknown // waits for what arrives late, before the first look
   default?: (tools: {
     page: Page
     same: (moment: string) => Promise<void>

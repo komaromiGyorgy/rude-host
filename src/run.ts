@@ -168,7 +168,7 @@ async function once(
         polite: baseline.full ? baseline.image : await cut(normal.desk, baseline.image, crop),
         rude: full ? image : await cut(normal.desk, image, rudeCrop),
       })
-    }))
+    }, true))
     moment = outcome.moment
     if (outcome.error !== undefined) failed.push(checkProblem(outcome.error, moment, check))
   } catch (error) {

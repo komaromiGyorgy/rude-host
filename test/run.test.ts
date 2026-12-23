@@ -331,6 +331,26 @@ test('a strict page gives the pasted tags its nonce, as such a site has to, and 
   assert.equal((await messages('styled.html'))[0], 'the security policy refused an inline style')
 })
 
+test('a check says what to wait for before the first look', async () => {
+  const dir = folder({ 'thinks.js': `addEventListener('DOMContentLoaded', () => {
+    const p = document.createElement('p')
+    p.style.cssText = 'position:fixed;left:900px;top:300px;margin:0'
+    p.textContent = 'Verifying...'
+    if (document.dir !== 'rtl') document.body.append(p)
+    setTimeout(() => { p.textContent = 'Success!' }, Math.random() * 900)
+  })` })
+  const ready = async ({ page }: any) => { await page.getByText('Success!').waitFor() }
+  const report = await run(join(dir, 'thinks.js'), { only: ['tiny-rem', 'rtl'], check: { ready } })
+  assert.deepEqual(report.unsteady, [])
+  // When what it waits for never comes, the look says what is missing.
+  assert.deepEqual(report.results.map((r) => r.problems.map((p) => p.message)), [[], ['p "Success!" is not there']])
+  await assert.rejects(run(join(dir, 'thinks.js'), { check: { timeout: 300, ready: async ({ page }) => { await page.getByText('Never').waitFor() } } }), (error: Error) => {
+    assert.ok(error instanceof PoliteError)
+    assert.equal(error.message, "thinks.js already fails on a normal page: the check: could not use: getByText('Never')")
+    return true
+  })
+})
+
 test('a strict page allows the addresses that customers are told to allow', async () => {
   const dir = folder({ 'framed.js': `addEventListener('DOMContentLoaded', () => {
     const frame = document.createElement('iframe')
@@ -356,7 +376,9 @@ test('what already differs between two normal pages is not held against a rude o
       document.body.append(p)
     }
     add('Hello ' + any(), 'top:100px')
-    add('Same words', 'top:200px;font-size:1rem;color:rgb(' + Math.floor(Math.random() * 200) + ',0,0)')
+    // Never the same twice, and never so dark that nobody could read it on the dark page.
+    const colour = [120, 0, 0].map((least) => least + Math.floor(Math.random() * 80))
+    add('Same words', 'top:200px;font-size:1rem;color:rgb(' + colour + ')')
     add('Steady', 'top:300px')
   })` })
   const report = await run(join(dir, 'changing.js'), { only: ['tiny-rem', 'dark'] })

@@ -24,6 +24,9 @@ export async function loadCheck(check: string | CheckModule | undefined): Promis
   if (module.default !== undefined && typeof module.default !== 'function') {
     throw new Error(`${basename(file)}: the default export is not a function`)
   }
+  if (module.ready !== undefined && typeof module.ready !== 'function') {
+    throw new Error(`${basename(file)}: ready is not a function`)
+  }
   if (module.allow !== undefined && !(Array.isArray(module.allow) && module.allow.every((one) => /^[^\s;,]+$/.test(one)))) {
     throw new Error(`${basename(file)}: allow is not a list of addresses, such as ['https://cdn.example.test']`)
   }
@@ -101,7 +104,7 @@ export const visit = (browser: Browser, embed: Embed, page: RudePage, check: Che
   open(browser, embed, page, { routes: check.module.routes, allow: check.module.allow, timeout: check.module.timeout, swapAfter })
 
 /** Runs the check on an open page. Returns what it threw, if anything, and the last moment it named. */
-export async function follow(guest: Guest, check: Check, same: (moment: string) => Promise<void>) {
+export async function follow(guest: Guest, check: Check, same: (moment: string) => Promise<void>, lenient = false) {
   let moment = 'start'
   const named = async (name: string) => {
     moment = name
@@ -114,6 +117,12 @@ export async function follow(guest: Guest, check: Check, same: (moment: string) 
     return matching()
   }
   try {
+    try {
+      await check.module.ready?.({ page: guest.page })
+    } catch (error) {
+      // On a rude page it may never come. Then the look tells what is missing.
+      if (!lenient) throw error
+    }
     await named('start')
     await check.module.default?.({ page: guest.page, same: named, sent })
   } catch (error) {
