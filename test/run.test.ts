@@ -192,8 +192,10 @@ test('what the security policy refuses on the normal page too is not held agains
     })`,
     'inner.html': `<meta http-equiv="content-security-policy" content="style-src 'self'"><button>Chat</button><p style="color:red">Hi</p>`,
   })
-  const report = await run(join(framed, 'framed.js'), { only: ['tiny-rem'] })
+  const report = await run(join(framed, 'framed.js'), { only: ['tiny-rem', 'strict-csp'] })
   assert.deepEqual(report.results[0]!.problems, [])
+  // The strict page does refuse the frame itself.
+  assert.equal(report.results[1]!.problems[0]!.message, 'the security policy refused a frame from https://embed.test/')
 })
 
 test('a click that ran out of time while everything was there is tried once more', async () => {

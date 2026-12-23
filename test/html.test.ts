@@ -84,6 +84,16 @@ test('a page that does something to a sentence shows the sentence its way', asyn
   assert.match((await page.locator('section').nth(1).locator('pre').textContent())!, /div:empty/)
 })
 
+test('the Tab key stops at links and at "and N more", nowhere else', async () => {
+  await page.evaluate(() => { document.body.tabIndex = -1; document.body.focus() })
+  const stops = new Set<string>()
+  for (let i = 0; i < 20; i++) {
+    await page.keyboard.press('Tab')
+    stops.add(await page.evaluate(() => document.activeElement!.localName))
+  }
+  assert.deepEqual([...stops].filter((name) => name !== 'body').sort(), ['a', 'summary'])
+})
+
 test('headings are in order', async () => {
   const levels = await page.locator('h1, h2, h3, h4, h5, h6').evaluateAll((nodes) => nodes.map((n) => Number(n.tagName[1])))
   assert.equal(levels[0], 1)

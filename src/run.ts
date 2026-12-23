@@ -361,7 +361,8 @@ function tellRefused(line: string): string {
   if (/inline (script|event handler)/i.test(line)) return `${refused}an inline script`
   // The address comes before the directive; after it the browser quotes the policy.
   const url = /(?:https?|wss?|data|blob):[^'"\s]*/.exec(line.slice(0, line.indexOf('directive')))?.[0]
-  const thing = REFUSED[directive] ?? `something (${directive})`
+  // A frame without a rule of its own is refused by default-src.
+  const thing = /^(Framing|Refused to frame)\b/.test(line) ? 'a frame' : REFUSED[directive] ?? `something (${directive})`
   return refused + thing + (url ? ` ${directive === 'connect-src' ? 'to' : 'from'} ${url.slice(0, 80)}` : '')
 }
 

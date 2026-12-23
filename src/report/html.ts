@@ -18,7 +18,7 @@ h1{font-size:clamp(28px,5vw,44px);line-height:1.15;margin-top:40px;margin-bottom
 h2{font-size:28px;line-height:1.2;margin:0 0 12px}
 .small{margin-top:0;font-size:14px}
 a{color:inherit}
-a:focus-visible,summary:focus-visible,pre:focus-visible{outline:3px solid #000;outline-offset:2px}
+a:focus-visible,summary:focus-visible{outline:3px solid #000;outline-offset:2px}
 section{border-top:2px solid #000;margin-top:40px;padding-top:28px}
 .strip{display:block;width:100%;margin:0 0 20px;border:0;border-top:1px solid #767676;border-bottom:1px solid #767676}
 iframe.strip{height:70px}
@@ -49,7 +49,7 @@ del,ins{text-decoration-thickness:2px;font-weight:700}
 /** What a rude page does to an ordinary sentence, or the one line of code that does it. */
 function strip(page: RudePage): string {
   const code = CODE[page.id]
-  if (code !== undefined) return `<pre class="strip" tabindex="0"><code>${escape(code(page))}</code></pre>`
+  if (code !== undefined) return `<pre class="strip"><code>${escape(code(page))}</code></pre>`
   const attributes = Object.entries(page.html ?? {}).map(([name, value]) => ` ${name}="${value}"`).join('')
   const say = '<p data-host>Your embed is a guest here.</p>'
   // Tiny rem: the sentence is set in 1rem, as an embed that trusts rem would set it.
@@ -58,7 +58,7 @@ function strip(page: RudePage): string {
     `<style>html{overflow:hidden}${page.css ?? ''}${own}</style></head>` +
     `<body data-host>${page.id === 'twice' ? say + say : say}</body></html>`
   const height = page.id === 'loud-body' ? ' loud' : page.id === 'twice' ? ' twice' : ''
-  return `<iframe class="strip${height}" sandbox="" title="${escape(`A sentence on the page: ${page.title}`)}" srcdoc="${escape(document)}"></iframe>`
+  return `<iframe class="strip${height}" sandbox="" tabindex="-1" title="${escape(`A sentence on the page: ${page.title}`)}" srcdoc="${escape(document)}"></iframe>`
 }
 
 const CODE: Record<string, (page: RudePage) => string> = {
