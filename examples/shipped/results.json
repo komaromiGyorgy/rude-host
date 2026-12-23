@@ -1,0 +1,108 @@
+{
+  "date": "2026-12-23",
+  "browser": "Chromium 159.0.8154.6",
+  "pages": [
+    "tiny-rem",
+    "loud-body",
+    "hidden-empties",
+    "old-prototype",
+    "shortcuts",
+    "twice",
+    "moving-body",
+    "swapped-body",
+    "head",
+    "rtl",
+    "dark",
+    "old-charset"
+  ],
+  "embeds": {
+    "sentry": {
+      "broke": [
+        "hidden-empties",
+        "twice",
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "hidden-empties": "button \"Report a Bug\" is not there",
+        "twice": "button \"Report a Bug\" (2) should not be there",
+        "moving-body": "button \"Report a Bug\" is off the screen",
+        "swapped-body": "button \"Report a Bug\" is not there"
+      }
+    },
+    "calendly": {
+      "broke": [
+        "loud-body",
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "loud-body": "button \"Schedule time with me\" changed: letter-spacing normal → 2.64px, text-transform none → uppercase, x 1049 → 946, width 211 → 314",
+        "moving-body": "button \"Schedule time with me\" is off the screen",
+        "swapped-body": "button \"Schedule time with me\" is not there"
+      }
+    },
+    "docsearch": {
+      "broke": [
+        "tiny-rem",
+        "loud-body",
+        "swapped-body"
+      ],
+      "first": {
+        "tiny-rem": "2 parts changed: moved 21 px left",
+        "loud-body": "3 parts changed: letter-spacing normal → 2.64px, text-align start → center, text-transform none → uppercase",
+        "swapped-body": "button \"Search (Control+k)\" is not there"
+      }
+    },
+    "turnstile": {
+      "broke": [
+        "hidden-empties",
+        "twice",
+        "swapped-body"
+      ],
+      "first": {
+        "hidden-empties": "svg is not there",
+        "twice": "svg (3) should not be there",
+        "swapped-body": "svg is not there"
+      }
+    },
+    "addtoany": {
+      "broke": [
+        "twice",
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "twice": "link \"Facebook\" (2) should not be there",
+        "moving-body": "link \"Facebook\" is off the screen",
+        "swapped-body": "link \"Facebook\" is not there"
+      }
+    },
+    "n8n": {
+      "broke": [
+        "tiny-rem",
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "tiny-rem": "svg changed: x 1216 → 1222, y 656 → 662",
+        "moving-body": "svg is off the screen",
+        "swapped-body": "svg is not there"
+      }
+    },
+    "haiku": {
+      "broke": [
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "moving-body": "button \"Give feedback\" is off the screen",
+        "swapped-body": "button \"Give feedback\" is not there"
+      }
+    },
+    "haiku-with-rules": {
+      "broke": [],
+      "first": {}
+    }
+  }
+}

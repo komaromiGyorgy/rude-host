@@ -24,6 +24,7 @@
     "build": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\" && tsc && node -e \"fs.cpSync('src/vendor','dist/vendor',{recursive:true})\"",
     "prepare": "npm run build",
     "test": "node --test --test-concurrency=2 \"test/*.test.ts\"",
+    "shipped": "node scripts/shipped.ts",
     "ai": "node scripts/ai.ts"
   },
   "dependencies": {

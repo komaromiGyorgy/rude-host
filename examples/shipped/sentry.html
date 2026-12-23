@@ -1,0 +1,22 @@
+<!--
+Sentry, User Feedback widget.
+From https://docs.sentry.io/platforms/javascript/user-feedback/ on 23 December 2026.
+Filled in: the example DSN of Sentry's own docs. The `import` line of the docs is left out, because the script tag brings the global.
+-->
+<script
+  src="https://browser.sentry-cdn.com/11.29.0/bundle.feedback.min.js"
+  integrity="sha384-x379jUTOBlivny4s2yg8UndyjQPl7Q7D4M8Tim8P7c4lbMN0E6Elid/lWhhBfB3Y"
+  crossorigin="anonymous"
+></script>
+<script>
+Sentry.init({
+  dsn: "https://public@sentry.example.com/1",
+
+  integrations: [
+    Sentry.feedbackIntegration({
+      // Additional SDK configuration goes in here, for example:
+      colorScheme: "system",
+    }),
+  ],
+});
+</script>
