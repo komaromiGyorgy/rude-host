@@ -27,5 +27,5 @@ async function results(folder: string, names: string[]) {
 }
 
 const models = await results('examples/ai', ['haiku', 'sonnet', 'opus'])
-const repair = await results('examples/ai/repair', ['without-1', 'without-2', 'without-3', 'with-1', 'with-2', 'with-3'])
+const repair = await results('examples/ai/repair', ['without-1', 'without-2', 'without-3', 'advice-1', 'advice-2', 'advice-3', 'with-1', 'with-2', 'with-3'])
 writeFileSync(here('examples/ai/results.json'), `${JSON.stringify({ date, browser, pages: 14, models, repair }, null, 2)}\n`)

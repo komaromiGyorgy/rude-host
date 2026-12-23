@@ -2,7 +2,7 @@
 
 rude-host puts your embed on 14 pages that misbehave, compares each with a normal page, and shows what broke. It is for scripts that other people paste into their sites: a chat button, a booking form, a cookie bar.
 
-It also catches what an AI gets wrong. A feedback widget that Claude Haiku 5.5 wrote broke on 6 of the 14 pages. With this tool's output, Haiku repaired all six, in three tries out of three. Without it, its repairs still broke on 3 to 5 pages. [How this was measured, and what it does not show](#give-it-to-your-coding-agent).
+It also catches what an AI gets wrong. A feedback widget that Claude Haiku 5.5 wrote broke on 6 of the 14 pages. Told how to survive the pages, Haiku repaired all six, with or without a way to run this tool. Left to find the problems alone, it did not. [How this was measured, and what it does not show](#give-it-to-your-coding-agent).
 
 The widget in [examples/feedback/half.js](examples/feedback/half.js) uses a closed shadow root and px units, and works on a normal page. This is the top of the report that `--html` writes about it, with a picture of both pages for each one that broke it:
 
@@ -40,10 +40,12 @@ Fine on: Tiny rem, Important reset, Pasted twice, Tag in the head.
 It needs Node 22.18 or newer. In your own project:
 
 ```sh
-npm install --save-dev github:komaromiGyorgy/rude-host
+npm install --save-dev --allow-git=all github:komaromiGyorgy/rude-host
 npx playwright-core install chromium
 npx rude-host widget.js
 ```
+
+`--allow-git=all` is for npm 12, which refuses packages that come from git without it. Older versions ignore it.
 
 Or from a clone, with the examples:
 
@@ -154,19 +156,21 @@ Run this after every change to the embed, and fix what it lists: each broken pag
 npx rude-host widget.js --check widget.check.mjs
 ```
 
-On 23 December 2026 Haiku got its own widget back six times: three times with this command, and three times with only the files and the request to find what would break. The [prompts](examples/ai/repair/PROMPTS.md) and the six files are in [examples/ai/repair/](examples/ai/repair/).
+On 23 December 2026 Haiku got its own widget back nine times: three times with this command, three times with nothing to run but the 14 pieces of advice in the prompt, and three times with only the files and the request to find what would break. The [prompts](examples/ai/repair/PROMPTS.md) and the files are in [examples/ai/repair/](examples/ai/repair/).
 
 | widget | pages it breaks on, of 14 |
 |---|---|
 | as first written | 6 |
-| without the command, three sessions | 3, 5 and 4 |
+| no command and no advice, three sessions | 3, 5 and 4 |
+| the advice, but no command, three sessions | 0, 0 and 0 |
 | with the command, three sessions | 0, 0 and 0 |
+
+So the advice does the repairing. What the command adds is knowing where it is needed, and that it worked.
 
 The three files made with the command look the same as the original on a normal page, pixel for pixel. They still send, close with Escape and give the focus back. `without-3.js`, the one with 4, has lost all its styles, on the normal page too. rude-host does not notice that, because it compares with the normal page.
 
 What this does not show:
 
-- The output also says how to survive each page, so this measures the advice together with the test.
 - Without the command the model could read and edit the files, but run nothing.
 - It is one widget, one small model and three sessions each.
 
