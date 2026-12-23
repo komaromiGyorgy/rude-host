@@ -72,7 +72,7 @@ rude-host <embed> [--check file] [--only id,id] [--html file] [--json] [--list]
 Without `--check`, rude-host only looks at what your embed shows after loading. A check file uses the embed the way a visitor would:
 
 ```js
-// widget.check.js
+// widget.check.mjs
 import assert from 'node:assert/strict'
 
 export const routes = {
@@ -148,7 +148,7 @@ One try each on 23 December 2026, so this is an example and not a ranking. The t
 Run this after every change to the embed, and fix what it lists: each broken page says what the page does and how to survive it. Stop when the exit code is 0.
 
 ```sh
-npx rude-host widget.js --check widget.check.js
+npx rude-host widget.js --check widget.check.mjs
 ```
 
 ## What it cannot do
