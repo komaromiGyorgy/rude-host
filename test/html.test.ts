@@ -39,6 +39,14 @@ test('opening the report makes no request to the network', async () => {
   assert.deepEqual(requests, [])
 })
 
+test('the code of a page is shown without the gaps that are filled in later', () => {
+  const problems = [{ kind: 'missing' as const, moment: 'start', message: 'button is not there' }]
+  const all = html({ ...report, results: pages.map((page) => ({ page, ok: false, problems, shots: [] })) })
+  const codes = [...all.matchAll(/<pre class="strip"><code>(.*?)<\/code>/gs)].map((match) => match[1]!)
+  assert.ok(codes.some((code) => code.includes('nonce-…')))
+  for (const code of codes) assert.doesNotMatch(code, /\{\w+\}/)
+})
+
 test('the first line says how much broke', async () => {
   assert.equal(await page.locator('h1').textContent(), 'half.js breaks on 3 of 4 pages')
   assert.equal(await page.title(), 'half.js breaks on 3 of 4 pages')

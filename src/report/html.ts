@@ -64,6 +64,7 @@ function strip(page: RudePage): string {
 const CODE: Record<string, (page: RudePage) => string> = {
   'hidden-empties': (page) => page.css!,
   'strict-csp': (page) => `content-security-policy: ${page.headers!['content-security-policy']!
+    .replaceAll('{nonce}', '…').replaceAll(' {allow}', '')
     .replace('{embed}', 'https://your-script.example.test').replace('{api}', 'https://your-api.example.test')}`,
   'old-prototype': () => 'Object.extend(Array.prototype, Enumerable);\nArray.from = $A;',
   'shortcuts': (page) => page.script!.trim(),
