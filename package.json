@@ -1,7 +1,7 @@
 {
   "name": "rude-host",
   "version": "0.1.0",
-  "description": "Puts your embed on 14 pages that misbehave and shows what broke.",
+  "description": "Puts your widget on 14 web pages that misbehave on purpose and tells you what broke and how to fix it.",
   "type": "module",
   "license": "MIT",
   "repository": "github:komaromiGyorgy/rude-host",

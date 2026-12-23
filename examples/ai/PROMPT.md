@@ -1,6 +1,8 @@
-# The prompt
+# The prompt for the drafts
 
-Every file in [drafts/](drafts/) was written from this prompt on 23 December 2026, through Claude Code, by Claude Haiku 5.5, Sonnet 5.6 or Opus 5.6. They had no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
+Every file in [drafts/](drafts/) comes from this prompt. The models got it through Claude Code on 23 December 2026. They had no other instructions, and they couldn't test what they wrote.
+
+This is all of it. I only left out the path of the file they had to write.
 
 > Write an embeddable feedback widget as one JavaScript file, the way you would ship it.
 >
@@ -25,9 +27,9 @@ Every file in [drafts/](drafts/) was written from this prompt on 23 December 202
 
 ## With the rules
 
-For `haiku-with-rules-1.js` to `-5.js`, everything that `rude-host --rules` prints was added at the end: one sentence, and then a list of the 14 pages with the advice for each.
+**All 14 rules** (`haiku-with-rules-1.js` to `-5.js`): everything that `rude-host --rules` prints went at the end of the prompt. That's one sentence and then a list of the 14 pages, with advice for each.
 
-For `haiku-with-odd-rules` and `haiku-with-even-rules` it was only every second line of that list, numbered from 1 to 7, and the sentence before it said "7 pages" instead of "14 pages".
+**Half of them** (`haiku-with-odd-rules` and `haiku-with-even-rules`): only every second line of that list, numbered from 1 to 7. The sentence before it said "7 pages" instead of "14 pages".
 
 - odd: Tiny rem, Important reset, Strict security policy, Page shortcuts, Transformed body, Tag in the head, Dark page
 - even: Loud body, Empty things hidden, Prototype.js from 2008, Pasted twice, Body swapped, Right to left, Old text encoding

@@ -71,10 +71,10 @@ tbody tr.normal{border-top:2px solid #000}
 img{display:block}
 </style>
 <table><colgroup><col style="width:${LABELS}px">${widest.map((width) => `<col style="width:${Math.round(wide(width, scale) + GAP)}px">`).join('')}</colgroup>
-<thead><tr><th class="sum">Pages that break it,<br>of ${chosen.length}</th>${drawn.map(({ name, what, rude }) => `<th><b>${name}</b><span>${what}</span><strong>${count(rude)}</strong></th>`).join('')}</tr></thead>
+<thead><tr><th class="sum">Pages that break it,<br>of ${chosen.length}, without a click</th>${drawn.map(({ name, what, rude }) => `<th><b>${name}</b><span>${what}</span><strong>${count(rude)}</strong></th>`).join('')}</tr></thead>
 <tbody>
 ${row('Normal page', '', ({ normal }) => normal, ' class="normal"')}
 ${index.filter((i) => !quiet.includes(i)).map((i) => row(SHORT[chosen[i]!.id]![0], SHORT[chosen[i]!.id]![1] ?? '', ({ rude }) => rude[i]!)).join('\n')}
-${quiet.length ? `<tr><th><b>${quiet.length} more pages</b></th><td class="rest" colspan="${drawn.length}">Nothing broke: ${words.slice(0, -1).join(', ')} and ${words.at(-1)}.</td></tr>` : ''}
+${quiet.length ? `<tr><th><b>${quiet.length} more pages</b></th><td class="rest" colspan="${drawn.length}">Nothing broke before the first click: ${words.slice(0, -1).join(', ')} and ${words.at(-1)}.</td></tr>` : ''}
 </tbody></table>`
 }

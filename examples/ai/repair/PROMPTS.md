@@ -1,20 +1,30 @@
-# The three prompts
+# The prompts for the repairs
 
-Claude Haiku 5.5 got its own first draft, [drafts/haiku-1.js](../drafts/haiku-1.js), back as `widget.js` on 23 December 2026, through Claude Code, nine times in a clean folder. `examples/feedback/feedback.check.js` was there too, as `widget.check.js`. All nine sessions could read it, and its first lines name rude-host.
+On 23 December 2026, Claude Haiku 5.5 got its own first draft back, [drafts/haiku-1.js](../drafts/haiku-1.js), as `widget.js`. This happened nine times through Claude Code, each time in a clean folder.
 
-All prompts start with this paragraph:
+The check file was in that folder too, as `widget.check.js`. So all nine sessions could read it, and its first lines mention rude-host.
+
+Every prompt starts like this:
 
 > widget.js is an embeddable feedback widget. Customers paste it into their own websites, which we do not control. Some are old, some are new, and they run all kinds of themes, libraries and security settings.
 
-`with-1.js` to `with-3.js`: the model could read and edit files and run rude-host.
+Then there were three versions.
+
+## With the command: `with-1.js` to `with-3.js`
+
+Haiku could read and edit files, and run rude-host.
 
 > Run `rude-host widget.js --check widget.check.js`. It puts the widget on 14 pages that misbehave and prints what broke. Fix widget.js until it is fine on all of them. Do not change what the widget does, or how it looks on a normal page. Leave widget.check.js as it is.
 
-`without-1.js` to `without-3.js`: the model could read and edit files, and run nothing.
+## Without any help: `without-1.js` to `without-3.js`
+
+Haiku could read and edit files, but it couldn't run anything.
 
 > Find what would break on such pages and fix it in widget.js. Do not change what the widget does, or how it looks on a normal page. Leave widget.check.js as it is.
 
-`advice-1.js` to `advice-3.js`: the model could read and edit files, and run nothing. The prompt is the one for `without`, and then this:
+## With the rules: `advice-1.js` to `advice-3.js`
+
+Haiku could read and edit files, but it couldn't run anything. It got the same prompt as without help, and then this:
 
 > This script gets pasted into websites that we do not control. It has to survive these 14 pages:
 >

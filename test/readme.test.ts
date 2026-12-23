@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pages, run } from '../src/index.ts'
+import { text } from '../src/report/text.ts'
 import { folder, root } from './fixtures.ts'
 
 const read = (file: string) => readFileSync(join(root, file), 'utf8')
@@ -39,7 +40,7 @@ test('the table of drafts says what broke, and what a draft cost', () => {
     const lost = all.filter((one) => !one).length
     const numbers = all.filter((one) => one !== null).map((one) => one.length).sort((a, b) => b - a).join(', ')
     assert.equal(count, String(all.length))
-    assert.equal(broke, numbers + (lost === 1 ? ', and one that is off the screen on a normal page too' : ''))
+    assert.equal(broke, numbers + (lost === 1 ? ', and one was off the screen even on a normal page' : ''))
     assert.equal(price, `$${average(group, 'usd').toFixed(2)}`)
   }
 })
@@ -67,7 +68,7 @@ test('the longer account has the same numbers', () => {
     const titles = new Set(drafts(group).flatMap((one) => one ?? []).map((id) => pages.find((page) => page.id === id)!.title))
     for (const title of titles) assert.ok(row(about, start)[3]!.includes(title.replace(' from 2008', '')), `${group}: ${title}`)
   }
-  const measured = about.slice(about.indexOf('| average of a draft'))
+  const measured = about.slice(about.indexOf('| Average of a draft'))
   for (const [name, group] of [
     ['Haiku 5.5', 'haiku'], ['Haiku 5.5 with the rules', 'haiku-with-rules'], ['Sonnet 5.6', 'sonnet'], ['Opus 5.6', 'opus'],
   ] as const) {
@@ -77,9 +78,9 @@ test('the longer account has the same numbers', () => {
       `${Math.round(average(group, 'seconds'))} s`,
     ])
   }
-  const kinds = { without: 'the task to find and fix what would break', advice: 'the same task and the rules', with: '`rude-host` to run' }
+  const kinds = { without: 'the task to find and fix what would break', advice: 'the same task and the rules', with: 'rude-host to run, and no rules' }
   for (const [kind, start] of Object.entries(kinds)) {
-    assert.equal(row(about, `${start} (\`${kind}-1\` to \`-3\`)`)[1], repairs(kind).join(', '))
+    assert.deepEqual(row(about, start).slice(1), [repairs(kind).join(', '), `\`${kind}-1\` to \`-3\``])
   }
 })
 
@@ -97,6 +98,14 @@ test('the picture of the shipped embeds is described with the numbers behind it'
 
 test('every page is in the table, in the words of the tool', () => {
   for (const page of pages) assert.equal(row(readme, page.title)[1], page.does)
+})
+
+test('the finding in the README is what the terminal says, and half.js breaks where it says', async () => {
+  const report = await run(join(root, 'examples/feedback/half.js'), { check: join(root, 'examples/feedback/feedback.check.js') })
+  const [, shown] = /^( *)```\n(.*?)^ *```$/ms.exec(readme.slice(readme.indexOf('**Read what broke.**')))!.slice(1)
+  assert.ok(text(report).includes(shown!.replace(/^ {3}/gm, '')), shown)
+  const broken = report.results.filter((result) => !result.ok).length
+  assert.ok(readme.includes(`It still breaks on ${broken} of the ${pages.length}.`))
 })
 
 test('the check file in the README works', async () => {
