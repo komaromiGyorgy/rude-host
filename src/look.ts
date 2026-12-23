@@ -1,0 +1,308 @@
+import type { ElementHandle, Frame, Page } from 'playwright-core'
+import type { Box, Look, Part, Problem } from './types.ts'
+
+/** Difference in position or size that is not worth a word. */
+const TOLERANCE = 2
+
+interface Found { role: string; text: string; box: Box; css: Record<string, string>; anchored: boolean; outer: Box }
+
+const STYLES = [
+  'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'letter-spacing',
+  'line-height', 'text-align', 'text-transform', 'direction', 'opacity',
+]
+
+// Runs inside the page. Pages may have replaced array methods (Prototype.js does), so plain loops only.
+function collect(styles: string[]): Found[] {
+  const found: Found[] = []
+  const skip = ' head script style link meta title noscript template br '
+  const controlRoles = ' button link checkbox radio textbox combobox listbox slider spinbutton searchbox switch tab menuitem option '
+  const clean = (text: string | null | undefined) => (text || '').replace(/\s+/g, ' ').trim()
+
+  function roleOf(element: any): string {
+    const given = clean(element.getAttribute('role')).split(' ')[0]
+    if (given) return given
+    const tag = element.localName
+    if (tag === 'button' || tag === 'summary') return 'button'
+    if (tag === 'textarea') return 'textbox'
+    if (tag === 'select') return 'combobox'
+    if (tag === 'a' && element.hasAttribute('href')) return 'link'
+    if (/^h[1-6]$/.test(tag)) return 'heading'
+    if (tag !== 'input') return tag
+    const type = element.type
+    if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return 'button'
+    if (type === 'checkbox' || type === 'radio') return type
+    if (type === 'range') return 'slider'
+    if (type === 'number') return 'spinbutton'
+    return 'textbox'
+  }
+
+  function nameOf(element: any, role: string, ownText: string): string {
+    const labelledBy = clean(element.getAttribute('aria-labelledby'))
+    if (labelledBy) {
+      const root = element.getRootNode()
+      let text = ''
+      const ids = labelledBy.split(' ')
+      for (let i = 0; i < ids.length; i++) text += ' ' + (root.getElementById?.(ids[i])?.textContent || '')
+      if (clean(text)) return clean(text)
+    }
+    if (clean(element.getAttribute('aria-label'))) return clean(element.getAttribute('aria-label'))
+    if (element.labels && element.labels[0] && role !== 'button') return clean(element.labels[0].textContent)
+    if (element.localName === 'input' && role === 'button') return clean(element.value || element.alt)
+    if (element.localName === 'img') return clean(element.alt)
+    if (role === 'button' || role === 'link' || role === 'heading') return clean(element.textContent)
+    return ownText || clean(element.getAttribute('title')) || clean(element.getAttribute('placeholder'))
+  }
+
+  function walk(element: any, anchored: boolean, outer: Box | null) {
+    const tag = element.localName
+    if (skip.indexOf(' ' + tag + ' ') !== -1) return
+    const style = getComputedStyle(element)
+    let held = anchored || style.position === 'fixed' || style.position === 'sticky'
+    if (!held) {
+      try { held = element.matches(':popover-open, :modal') } catch { held = false }
+    }
+    const isHost = tag === 'html' || tag === 'body' || element.hasAttribute('data-host')
+    const rect = element.getBoundingClientRect()
+    const box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+    const inside = outer || (isHost ? null : box)
+
+    const shown = !isHost && rect.width > 0 && rect.height > 0 && element.checkVisibility({
+      checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true,
+    })
+    if (shown) {
+      let ownText = ''
+      const holders = element.shadowRoot ? [element, element.shadowRoot] : [element]
+      for (let h = 0; h < holders.length; h++) {
+        const nodes = holders[h].childNodes
+        for (let i = 0; i < nodes.length; i++) if (nodes[i].nodeType === 3) ownText += ' ' + nodes[i].textContent
+      }
+      ownText = clean(ownText)
+      const role = roleOf(element)
+      const control = controlRoles.indexOf(' ' + role + ' ') !== -1 || tag === 'input' || tag === 'img' ||
+        tag === 'svg' || tag === 'video' || tag === 'canvas' || element.isContentEditable
+      if (ownText || control) {
+        const textual = ownText || role === 'button' || role === 'textbox' || role === 'combobox' ||
+          role === 'spinbutton' || role === 'link'
+        const names = textual ? styles : tag === 'svg' ? ['color', 'opacity'] : ['opacity']
+        const css: Record<string, string> = {}
+        for (let i = 0; i < names.length; i++) css[names[i]!] = style.getPropertyValue(names[i]!)
+        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, anchored: held, outer: inside! })
+      }
+    }
+
+    if (tag === 'svg') return
+    if (element.shadowRoot) {
+      const children = element.shadowRoot.children
+      for (let i = 0; i < children.length; i++) walk(children[i], held, inside)
+    }
+    const children = element.children
+    for (let i = 0; i < children.length; i++) walk(children[i], held, inside)
+  }
+
+  walk(document.documentElement, false, null)
+  return found
+}
+
+interface Frameness { box: Box; left: number; top: number; anchored: boolean; outer: Box | null }
+
+// Where the content of an iframe sits on the main page, or null when it cannot be seen.
+async function frameness(frame: Frame, known: Map<Frame, Frameness | null>): Promise<Frameness | null> {
+  const stored = known.get(frame)
+  if (stored !== undefined) return stored
+  const parent = frame.parentFrame()!
+  const above = parent.parentFrame() ? await frameness(parent, known) : undefined
+  let result: Frameness | null = null
+  if (above !== null) {
+    const element = await frame.frameElement() as ElementHandle<Element>
+    const box = await element.boundingBox()
+    const inner = await element.evaluate((node) => {
+      let anchored = false
+      let outer: Element | null = null
+      for (let at: any = node; at; at = at.parentElement || at.getRootNode().host) {
+        const position = getComputedStyle(at).position
+        if (position === 'fixed' || position === 'sticky') anchored = true
+        if (at.localName !== 'body' && at.localName !== 'html' && !at.hasAttribute('data-host')) outer = at
+      }
+      const style = getComputedStyle(node)
+      const rect = outer?.getBoundingClientRect()
+      return {
+        shown: node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+        left: node.clientLeft + parseFloat(style.paddingLeft),
+        top: node.clientTop + parseFloat(style.paddingTop),
+        anchored,
+        outer: rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null,
+      }
+    })
+    if (box && box.width > 0 && box.height > 0 && inner.shown) {
+      result = {
+        box, left: inner.left, top: inner.top,
+        anchored: inner.anchored || !!above?.anchored,
+        outer: above ? above.outer : inner.outer,
+      }
+    }
+  }
+  known.set(frame, result)
+  return result
+}
+
+const round = (box: Box): Box => ({
+  x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height),
+})
+
+async function sample(page: Page): Promise<Look> {
+  const window = page.viewportSize() ?? { width: 1280, height: 720 }
+  const found = await page.mainFrame().evaluate(collect, STYLES)
+  const known = new Map<Frame, Frameness | null>()
+  for (const frame of page.frames()) {
+    if (!frame.parentFrame()) continue
+    try {
+      const at = await frameness(frame, known)
+      if (!at) continue
+      for (const part of await frame.evaluate(collect, STYLES)) {
+        const box = { ...part.box, x: part.box.x + at.box.x + at.left, y: part.box.y + at.box.y + at.top }
+        // Scrolled or cut away inside the frame.
+        if (box.x >= at.box.x + at.box.width || box.y >= at.box.y + at.box.height ||
+          box.x + box.width <= at.box.x || box.y + box.height <= at.box.y) continue
+        found.push({ ...part, box, anchored: at.anchored, outer: at.outer ?? at.box })
+      }
+    } catch {
+      // The frame went away while it was being read.
+    }
+  }
+
+  const count = new Map<string, number>()
+  return found.map((part) => {
+    const base = part.text ? `${part.role} "${part.text}"` : part.role
+    const number = (count.get(base) ?? 0) + 1
+    count.set(base, number)
+    const box = round(part.box)
+    const sideways = box.x + box.width <= 0 || box.x >= window.width
+    const off = sideways || (part.anchored && (box.y + box.height <= 0 || box.y >= window.height))
+    const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css }
+    if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
+    if (off) result.off = true
+    return result
+  })
+}
+
+export interface LookOptions {
+  atLeast?: number // keep waiting while there are fewer parts than this
+  patience?: number // for how long, in ms
+}
+
+/** What the embed shows, once two samples 100 ms apart are equal. Gives up on stillness after 3 s. */
+export async function look(page: Page, options: LookOptions = {}): Promise<Look> {
+  const { atLeast = 0, patience = 3000 } = options
+  const started = Date.now()
+  let previous = await sample(page)
+  for (;;) {
+    await page.waitForTimeout(100)
+    const current = await sample(page)
+    const still = JSON.stringify(current) === JSON.stringify(previous)
+    const waited = Date.now() - started
+    if (still && (current.length >= atLeast || waited >= patience)) return current
+    if (waited >= 3000) {
+      if (still) return current
+      const before = new Map(previous.map((part) => [part.name, JSON.stringify(part.box)]))
+      return current.map((part) => before.get(part.name) === JSON.stringify(part.box) ? part : { ...part, moving: true })
+    }
+    previous = current
+  }
+}
+
+const role = (name: string) => name.split(' ', 1)[0]!
+const withoutDigits = (name: string) => name.replace(/\d+/g, '#')
+const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) <= TOLERANCE && Math.abs(a.y - b.y) <= TOLERANCE
+
+/** Pairs parts by name. What is left over is paired by name without numbers, then by role and place. */
+function pair(polite: Look, rude: Look): { pairs: [Part, Part, boolean][]; missing: Part[]; extra: Part[] } {
+  const pairs: [Part, Part, boolean][] = []
+  let missing = polite
+  let extra = [...rude]
+  const match = (same: (a: Part, b: Part) => boolean, renamed: boolean) => {
+    missing = missing.filter((part) => {
+      const index = extra.findIndex((other) => same(part, other))
+      if (index === -1) return true
+      pairs.push([part, extra[index]!, renamed])
+      extra.splice(index, 1)
+      return false
+    })
+  }
+  match((a, b) => a.name === b.name, false)
+  // A clock or a counter.
+  match((a, b) => withoutDigits(a.name) === withoutDigits(b.name), false)
+  // The same thing with other words in it.
+  match((a, b) => role(a.name) === role(b.name) && near(a.flow ?? a.box, b.flow ?? b.box), true)
+  return { pairs, missing, extra }
+}
+
+const text = (name: string) => name.slice(role(name).length + 1)
+const pixels = (value: string) => value.replace(/(\d+\.\d{3,})px/g, (_, n) => `${Math.round(Number(n) * 100) / 100}px`)
+
+export function differ(polite: Look, rude: Look, moment: string): Problem[] {
+  const { pairs, missing, extra } = pair(polite, rude)
+  const gone: Problem[] = missing.map((part) => (
+    { kind: 'missing', moment, message: `${part.name} is not there`, polite: part.box }
+  ))
+  const added: Problem[] = extra.map((part) => (
+    { kind: 'extra', moment, message: `${part.name} should not be there`, rude: part.box }
+  ))
+
+  const off: Problem[] = []
+  const changes: { part: Part; other: Part; style: string[]; place: string[] }[] = []
+  for (const [part, other, renamed] of pairs) {
+    const style: string[] = []
+    const place: string[] = []
+    const moving = part.moving || other.moving
+    if (renamed && !moving) style.push(`text ${text(part.name)} → ${text(other.name)}`)
+    for (const name in part.css) {
+      const [from, to] = [part.css[name]!, other.css[name]]
+      if (to !== undefined && from !== to && !(moving && name === 'opacity')) style.push(`${name} ${pixels(from)} → ${pixels(to)}`)
+    }
+    if (other.off && !part.off) {
+      off.push({ kind: 'changed', moment, message: `${part.name} is off the screen`, polite: part.box, rude: other.box })
+    } else if (!moving) {
+      const [a, b] = part.flow && other.flow ? [part.flow, other.flow] : [part.box, other.box]
+      const sizes = [['x', a.x, b.x], ['y', a.y, b.y], ['width', part.box.width, other.box.width], ['height', part.box.height, other.box.height]] as const
+      for (const [name, from, to] of sizes) if (Math.abs(from - to) > TOLERANCE) place.push(`${name} ${from} → ${to}`)
+    }
+    if (style.length || place.length) changes.push({ part, other, style, place })
+  }
+
+  // Changes that exactly the same parts share are told once.
+  const holders = new Map<string, number[]>()
+  changes.forEach(({ style }, index) => {
+    for (const change of style) holders.set(change, [...holders.get(change) ?? [], index])
+  })
+  const groups = new Map<string, { members: number[]; changes: string[] }>()
+  for (const [change, members] of holders) {
+    if (members.length < 2) continue
+    const key = members.join()
+    const group = groups.get(key) ?? { members, changes: [] }
+    group.changes.push(change)
+    groups.set(key, group)
+  }
+  const together: Problem[] = [...groups.values()]
+    .sort((a, b) => b.members.length - a.members.length)
+    .map((group) => {
+      const first = changes[group.members[0]!]!
+      return {
+        kind: 'changed', moment, message: `${group.members.length} parts changed: ${group.changes.join(', ')}`,
+        polite: first.part.box, rude: first.other.box,
+      }
+    })
+
+  const alone: Problem[] = []
+  changes.forEach(({ part, other, style, place }, index) => {
+    const grouped = [...groups.values()].filter((group) => group.members.includes(index)).flatMap((group) => group.changes)
+    const own = style.filter((change) => !grouped.includes(change))
+    // A part that only moved because of what its group says is not told again.
+    if (grouped.length && !own.length) return
+    alone.push({
+      kind: 'changed', moment, message: `${part.name} changed: ${[...own, ...place].join(', ')}`,
+      polite: part.box, rude: other.box,
+    })
+  })
+
+  return [...gone, ...off, ...added, ...together, ...alone]
+}

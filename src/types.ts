@@ -22,7 +22,8 @@ export interface Part {
   box: Box // in the window of the main page
   css: Record<string, string>
   flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
-  moving?: boolean // never held still, so its box is not compared
+  moving?: boolean // never held still, so its box and text are not compared
+  off?: boolean // outside the window
 }
 
 export type Look = Part[]

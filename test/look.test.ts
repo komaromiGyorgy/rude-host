@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import type { Browser, Page } from 'playwright-core'
+import { launch } from '../src/open.ts'
+import { differ, look } from '../src/look.ts'
+import type { Look } from '../src/types.ts'
+
+let browser: Browser
+let page: Page
+before(async () => {
+  browser = await launch()
+  page = await browser.newPage({ viewport: { width: 800, height: 600 } })
+})
+after(() => browser.close())
+
+async function seen(html: string): Promise<Look> {
+  await page.setContent(`<!doctype html><body data-host style="margin:0">${html}</body>`)
+  return look(page)
+}
+
+const fixed = 'position:fixed;left:100px;top:100px;box-sizing:border-box;padding:0;border:0'
+const button = (style = '', text = 'Give feedback') => `<button style="${fixed};width:142px;height:30px;${style}">${text}</button>`
+const messages = async (polite: string, rude: string) =>
+  differ(await seen(polite), await seen(rude), 'start').map((p) => p.message)
+
+test('a part is a visible element of the embed with text, or a control, image or svg', async () => {
+  const parts = await seen(`
+    <h1 data-host>Somebody else's website</h1>
+    <div><h2>How was your visit?</h2><p>What was good?</p><div><span>   </span></div>
+      <label><input type="checkbox">Staff</label>
+      <label for="c">Comment</label><textarea id="c"></textarea>
+      <button style="display:none">Hidden</button><button style="visibility:hidden">Hidden</button>
+      <div style="opacity:0"><button>Hidden</button></div>
+      <img alt="Logo" width="10" height="10"><svg width="10" height="10"><text>x</text></svg>
+      <button aria-label="Shut">x</button><button>${'long '.repeat(20)}</button>
+    </div>`)
+  assert.deepEqual(parts.map((p) => p.name), [
+    'heading "How was your visit?"', 'p "What was good?"', 'label "Staff"', 'checkbox "Staff"',
+    'label "Comment"', 'textbox "Comment"', 'img "Logo"', 'svg', 'button "Shut"',
+    `button "${'long '.repeat(20).slice(0, 40).trim()}"`,
+  ])
+})
+
+test('a repeated name gets a number, and shadow roots are looked into', async () => {
+  await page.setContent('<body data-host><x-a></x-a><x-a></x-a></body>')
+  await page.evaluate(() => {
+    for (const host of document.querySelectorAll('x-a')) host.attachShadow({ mode: 'open' }).innerHTML = '<button>OK</button>'
+  })
+  assert.deepEqual((await look(page)).map((p) => p.name), ['button "OK"', 'button "OK" (2)'])
+})
+
+test('nothing is reported for two identical looks', async () => {
+  assert.deepEqual(await messages(button(), button()), [])
+})
+
+test('a part that is not there', async () => {
+  assert.deepEqual(await messages(button(), ''), ['button "Give feedback" is not there'])
+})
+
+test('a part that should not be there', async () => {
+  assert.deepEqual(await messages(button(), button() + button('top:200px')), [
+    'button "Give feedback" (2) should not be there',
+  ])
+})
+
+test('a part that changed', async () => {
+  assert.deepEqual(await messages(button('font-size:16px'), button('font-size:10px;width:96px')), [
+    'button "Give feedback" changed: font-size 16px → 10px, width 142 → 96',
+  ])
+})
+
+test('a part that moved out of view', async () => {
+  const [problem] = differ(await seen(button()), await seen(button('top:900px')), 'start')
+  assert.equal(problem!.message, 'button "Give feedback" is off the screen')
+  assert.equal(problem!.kind, 'changed')
+  assert.equal(problem!.polite!.y, 100)
+})
+
+test('2 px is ignored and 3 px is not', async () => {
+  assert.deepEqual(await messages(button(), button('left:102px;height:32px')), [])
+  assert.deepEqual(await messages(button(), button('left:103px')), ['button "Give feedback" changed: x 100 → 103'])
+})
+
+test('several parts changed in the same way are one problem', async () => {
+  const three = (style: string) => `<div style="position:fixed;top:0;left:0;${style}"><p>one</p><p>two</p><p>three</p></div>`
+  assert.deepEqual(await messages(three(''), three('color:rgb(200, 0, 0)')), [
+    '3 parts changed: color rgb(0, 0, 0) → rgb(200, 0, 0)',
+  ])
+})
+
+test('a text that came out differently is one change, not a missing and an extra part', async () => {
+  assert.deepEqual(await messages(button('', 'Tell us more\u2026'), button('', 'Tell us moreâ€¦')), [
+    'button "Tell us more\u2026" changed: text "Tell us more\u2026" → "Tell us moreâ€¦"',
+  ])
+})
+
+test('a part that scrolls with the page is placed inside its embed, not inside the window', async () => {
+  const inline = (above: number) => `<div data-host style="height:${above}px"></div><div><button>Book</button></div>`
+  assert.deepEqual(await messages(inline(100), inline(900)), [])
+})
+
+test('parts inside an iframe have positions on the main page', async () => {
+  const parts = await seen(`<iframe style="position:fixed;left:200px;top:150px;width:300px;height:100px;border:5px solid;padding:10px"
+    srcdoc="<body style='margin:0'><button style='position:absolute;left:7px;top:9px'>Inside</button></body>"></iframe>`)
+  assert.deepEqual(parts.map((p) => p.name), ['button "Inside"'])
+  assert.deepEqual([parts[0]!.box.x, parts[0]!.box.y], [222, 174])
+})
+
+test('what is inside a hidden iframe is not there', async () => {
+  assert.deepEqual(await seen(`<iframe style="visibility:hidden" srcdoc="<button>Inside</button>"></iframe>`), [])
+})
+
+test('a look waits for the embed it expects', async () => {
+  await page.setContent(`<body data-host><script data-host>setTimeout(() => {
+    const b = document.createElement('button'); b.textContent = 'Late'; document.body.append(b) }, 600)</script></body>`)
+  assert.equal((await look(page, { atLeast: 1 })).length, 1)
+})
+
+test('an embed that redraws a clock every 50 ms still gets a look', async () => {
+  await page.setContent(`<body data-host><p style="position:fixed;top:0;left:0"></p><script data-host>
+    setInterval(() => { document.querySelector('p').textContent = 'Time ' + performance.now() }, 50)</script></body>`)
+  const started = Date.now()
+  const first = await look(page)
+  assert.ok(Date.now() - started < 4000)
+  assert.equal(first.length, 1)
+  await page.waitForTimeout(120)
+  assert.deepEqual(differ(first, await look(page), 'start'), [])
+})
