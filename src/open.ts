@@ -67,8 +67,13 @@ ${snippet}
 </body>`
 }
 
+/** Only tags that load a script can be put off with "defer". */
+const loadsOnly = (snippet: string) =>
+  !snippet.replace(/<script(?=[^>]*\ssrc\s*=)[^>]*>\s*<\/script>|<!--[^]*?-->/gi, '').trim()
+
 function html(rude: RudePage, snippet: string): string {
-  const tag = rude.tag ?? 'end'
+  const wanted = rude.tag ?? 'end'
+  const tag = wanted === 'deferred' && !loadsOnly(snippet) ? 'end' : wanted
   const inHead = tag === 'head' ? snippet
     : tag === 'deferred' ? snippet.replace(/<script(?=[^>]*\ssrc\s*=)/gi, '<script defer')
     : ''
@@ -85,6 +90,17 @@ ${rude.script ? '<script src="/page.js"></script>\n' : ''}${inHead}
 ${body(atEnd)}
 </html>
 `
+}
+
+/** The page as bytes in its own encoding. What the encoding does not have becomes a character reference. */
+function encoded(page: string, charset: string): Buffer {
+  if (charset === 'utf-8') return Buffer.from(page)
+  const letters = [...new TextDecoder(charset).decode(Uint8Array.from({ length: 256 }, (_, byte) => byte))]
+  const parts = [...page].map((letter) => {
+    const byte = letter < '\u0080' ? letter.charCodeAt(0) : letters.indexOf(letter)
+    return byte === -1 ? Buffer.from(`&#${letter.codePointAt(0)};`) : Buffer.of(byte)
+  })
+  return Buffer.concat(parts)
 }
 
 function originOf(url: string): string | undefined {
@@ -165,6 +181,8 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
   const refused: string[] = []
   const errors: string[] = []
   const charset = rude.charset ?? 'utf-8'
+  // A closed shadow root that is written as HTML has to be opened here; OPEN_SHADOWS sees only calls.
+  const snippet = embed.snippet.replace(/(\sshadowrootmode\s*=\s*["']?)closed\b/gi, '$1open')
   // The URL as the browser will ask for it. A file name is not a URL.
   const address = URL.canParse(embed.name) ? new URL(embed.name).href : undefined
   const isEmbed = (url: string) => url === address || (!!embed.folder && url.startsWith(`${FILES}/`))
@@ -179,7 +197,7 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
     const url = request.url()
     if (url === `${HOST}/`) {
       return route.fulfill({
-        body: html(rude, embed.snippet),
+        body: encoded(html(rude, snippet), charset),
         headers: { 'content-type': `text/html; charset=${charset}`, ...headersFor(rude, embed, routes) },
       })
     }

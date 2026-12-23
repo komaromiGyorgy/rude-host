@@ -178,3 +178,28 @@ test('resolveEmbed says what is wrong with a file it cannot use', async () => {
   await assert.rejects(resolveEmbed(join(dir, 'nothing.js')), /no such file/)
   await assert.rejects(resolveEmbed(join(dir, '../')), /\.js file, a \.html file or a URL/)
 })
+
+test('a snippet with letters outside ASCII is saved in the encoding of the page', async () => {
+  const words = '\u00c9rt\u00e9kel\u00e9s \u2026 \u65e5'
+  const embed = { name: 'x.html', snippet: `<p id="x" title="${words}">${words}</p>` }
+  for (const id of ['old-charset', 'dark']) {
+    const guest = await open(browser, embed, rude(id), {})
+    const [text, title] = await guest.page.locator('#x').evaluate((node: HTMLElement) => [node.textContent, node.title])
+    assert.deepEqual([text, title], [words, words], id)
+    await guest.close()
+  }
+})
+
+test('on the page that swaps its body, a snippet that cannot be deferred stays at the end of the body', async () => {
+  const embed = { name: 'x.html', snippet: '<script>window.bodyWasNull = document.body === null</script>' }
+  const guest = await open(browser, embed, rude('swapped-body'), {})
+  assert.equal(await guest.page.evaluate(() => (window as any).bodyWasNull), false)
+  await guest.close()
+})
+
+test('a closed shadow root that is written in the snippet is open to the tool', async () => {
+  const embed = { name: 'x.html', snippet: '<x-w><template shadowrootmode="closed">inside</template></x-w>' }
+  const guest = await open(browser, embed, polite, {})
+  assert.equal(await guest.page.evaluate(() => document.querySelector('x-w')!.shadowRoot?.textContent), 'inside')
+  await guest.close()
+})
