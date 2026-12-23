@@ -5,7 +5,9 @@ const page: RudePage = {
   title: 'Right to left',
   does: 'Is written from right to left.',
   survive: 'Direction is inherited, and `all: initial` does not reset it. Set `direction` yourself.',
-  links: [],
+  links: [
+    { text: 'Arabic Wikipedia', url: 'https://ar.wikipedia.org' },
+  ],
   html: { dir: 'rtl', lang: 'ar' },
 }
 

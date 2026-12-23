@@ -5,7 +5,9 @@ const page: RudePage = {
   title: 'Tag in the head',
   does: 'Runs your script before the body exists.',
   survive: '`document.body` is still null. Wait for DOMContentLoaded when it is.',
-  links: [],
+  links: [
+    { text: 'Google\'s guide for its own tag', url: 'https://developers.google.com/tag-platform/gtagjs/install' },
+  ],
   tag: 'head',
 }
 

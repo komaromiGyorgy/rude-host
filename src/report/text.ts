@@ -60,7 +60,7 @@ export function list(colour = false): string {
   const one = (page: RudePage) => [
     paint(1, `${page.id}  ${page.title}`),
     `  ${page.does}`,
-    ...page.links.map((link) => `  Seen in: ${link.text}, ${link.url}`),
+    ...page.links.length ? page.links.map((link) => `  Seen in: ${link.text}, ${link.url}`) : ['  No public example found.'],
   ].join('\n')
   return `${pages.map(one).join('\n\n')}\n`
 }

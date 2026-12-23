@@ -83,6 +83,9 @@ test('--list names every page, what it does and where it was seen', async () => 
     assert.ok(out.includes(`${page.id}  ${page.title}\n  ${page.does}\n`), page.id)
     for (const link of page.links) assert.ok(out.includes(link.url), link.url)
   }
+  // Every page has a source, except the one that says it has none.
+  assert.deepEqual(pages.filter((page) => !page.links.length).map((page) => page.id), ['important-reset'])
+  assert.match(out, /important-reset  Important reset\n.*\n  No public example found\.\n/)
   assert.doesNotMatch(out, /\u001b/)
 })
 
