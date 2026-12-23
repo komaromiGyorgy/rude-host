@@ -4,7 +4,7 @@ import { basename, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import type { Browser, Page } from 'playwright-core'
-import { differ, look } from './look.ts'
+import { differ, look, pair } from './look.ts'
 import { launch, open, resolveEmbed, Stuck } from './open.ts'
 import type { Embed, Guest } from './open.ts'
 import { pages, polite } from './pages/index.ts'
@@ -29,9 +29,7 @@ interface Baseline {
   took: number // ms the normal page needed to show this
 }
 /** What the normal page showed at each moment, and what a security policy refused there: an iframe may have its own. */
-interface Normal { moments: Map<string, Baseline>; refused: Set<string>; cut: Cut }
-/** Cuts a box out of a picture. */
-type Cut = (image: string, box: Box) => Promise<string>
+interface Normal { moments: Map<string, Baseline>; refused: Set<string>; desk: Page }
 
 export async function run(arg: string, options: RunOptions = {}): Promise<Report> {
   const known = pages.map((page) => page.id)
@@ -239,9 +237,9 @@ function views(baseline: Baseline, now: Look): { crop: Box; rudeCrop: Box; full:
   return { crop: grown(crop), rudeCrop: grown(rudeCrop), full: false }
 }
 
-async function cutter(browser: Browser): Promise<Cut> {
-  const page = await browser.newPage()
-  return (image, box) => page.evaluate(async ([source, { x, y, width, height }]) => {
+/** Cuts a box out of a picture. */
+const cut = (desk: Page, image: string, box: Box): Promise<string> =>
+  desk.evaluate(async ([source, { x, y, width, height }]) => {
     const picture = new Image()
     picture.src = source
     await picture.decode()
@@ -251,6 +249,42 @@ async function cutter(browser: Browser): Promise<Cut> {
     canvas.getContext('2d')!.drawImage(picture, -x, -y)
     return canvas.toDataURL('image/png')
   }, [image, box] as const)
+
+/** For each box, the contrast between its lightest and its darkest pixel: 1 for an even surface, 21 for black on white. */
+const contrasts = (desk: Page, image: string, boxes: Box[]): Promise<number[]> =>
+  desk.evaluate(async ([source, places]) => {
+    const picture = new Image()
+    picture.src = source
+    await picture.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = picture.width
+    canvas.height = picture.height
+    const context = canvas.getContext('2d', { willReadFrequently: true })!
+    context.drawImage(picture, 0, 0)
+    const linear = (value: number) => value <= 10 ? value / 3294 : ((value / 255 + 0.055) / 1.055) ** 2.4
+    return places.map(({ x, y, width, height }) => {
+      const { data } = context.getImageData(x, y, Math.max(1, width), Math.max(1, height))
+      let [least, most] = [1, 0]
+      for (let i = 0; i < data.length; i += 4) {
+        const light = 0.2126 * linear(data[i]!) + 0.7152 * linear(data[i + 1]!) + 0.0722 * linear(data[i + 2]!)
+        least = Math.min(least, light)
+        most = Math.max(most, light)
+      }
+      return (most + 0.05) / (least + 0.05)
+    })
+  }, [image, boxes] as const)
+
+/** Texts that can be read on the normal page, and here have the colour of what is around them, or are covered or cut away. */
+async function unseen(desk: Page, before: Baseline, now: Look, image: string, moment: string): Promise<Problem[]> {
+  const inWindow = (box: Box | undefined) =>
+    box && box.x >= 0 && box.y >= 0 && box.x + box.width <= WINDOW.width && box.y + box.height <= WINDOW.height
+  const pairs = pair(before.look, now).pairs.filter(([a, b]) => !a.moving && !b.moving && inWindow(a.words) && inWindow(b.words))
+  if (!pairs.length) return []
+  const was = await contrasts(desk, before.image, pairs.map(([a]) => a.words!))
+  const is = await contrasts(desk, image, pairs.map(([, b]) => b.words!))
+  return pairs.filter((_, i) => was[i]! >= 3 && is[i]! < 1.5).map(([a, b]) => (
+    { kind: 'missing', moment, message: `${a.name} is there, but it cannot be seen`, polite: a.box, rude: b.box }
+  ))
 }
 
 async function picture(page: Page, crop: Box, full: boolean): Promise<string> {
@@ -298,7 +332,7 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Nor
       const where = check.file ? basename(check.file) : 'the check'
       throw new PoliteError(`${failed}${where}${message.startsWith('line ') ? ' ' : ': '}${message}`)
     }
-    return { moments: baselines, refused: new Set(guest.refused.map(tellRefused)), cut: await cutter(browser) }
+    return { moments: baselines, refused: new Set(guest.refused.map(tellRefused)), desk: await browser.newPage() }
   } catch (error) {
     if (error instanceof Stuck) throw new PoliteError(`${embed.name}: ${error.message.replace('the page', 'the normal page')}.`)
     throw error
@@ -353,6 +387,7 @@ async function once(
   const seen: Problem[] = []
   const failed: Problem[] = []
   const shots: Shot[] = []
+  let alike = true // every picture is the same as on the normal page
   let guest: Guest | undefined
   let moment = 'start'
   try {
@@ -366,10 +401,13 @@ async function once(
       const parts = await look(open.page, { atLeast: baseline.look.length, patience: baseline.took + 1500 })
       seen.push(...differ(baseline.look, parts, name))
       const { crop, rudeCrop, full } = views(baseline, parts)
+      const image = await picture(open.page, full ? rudeCrop : WINDOW, full)
+      if (!full) seen.push(...await unseen(normal.desk, baseline, parts, image, name))
+      if (image !== baseline.image) alike = false
       shots.push({
         moment: name, crop, rudeCrop,
-        polite: baseline.full ? baseline.image : await normal.cut(baseline.image, crop),
-        rude: await picture(open.page, rudeCrop, full),
+        polite: baseline.full ? baseline.image : await cut(normal.desk, baseline.image, crop),
+        rude: full ? image : await cut(normal.desk, image, rudeCrop),
       })
     }))
     moment = outcome.moment
@@ -386,9 +424,12 @@ async function once(
   seen.sort((a, b) => rank(a) - rank(b))
   const refused: Problem[] = counted((guest?.refused ?? []).map(tellRefused).filter((line) => !normal.refused.has(line)))
     .map((message) => ({ kind: 'refused', moment: 'start', message }))
+  // An embed may try a style and have another way when it is refused. Then nothing broke.
+  const harmless = alike && !failed.length && shots.length === baselines.size
+  const causes = refused.filter(({ message }) => !(harmless && /refused (an inline style|a stylesheet)/.test(message)))
   const errors: Problem[] = counted((guest?.errors ?? []).filter((e) => !/TrustedHTML|TrustedScript/.test(e)).map(tellError))
     .map((message) => ({ kind: 'error', moment: 'start', message }))
-  const problems = [...refused, ...errors, ...seen, ...failed]
+  const problems = [...causes, ...errors, ...seen, ...failed]
   return { page, ok: problems.length === 0, problems, shots }
 }
 

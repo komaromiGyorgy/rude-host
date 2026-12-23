@@ -9,6 +9,7 @@ const MOST = 4
 interface Found {
   role: string; text: string; box: Box; css: Record<string, string>
   letters: number[]
+  words: Box | null
   anchored: boolean
   outer: Box // the embed's outermost element around the part
   surface: Box | null // the outermost element of the embed around the part that paints a box
@@ -61,9 +62,10 @@ function collect(styles: string[]): Found[] {
     return ownText || clean(element.getAttribute('title')) || clean(element.getAttribute('placeholder'))
   }
 
-  // Where the first letters of the element's own text sit inside its box.
-  function lettersOf(element: any, rect: DOMRect): number[] {
+  // Where the first letters of the element's own text sit inside its box, and the box around them.
+  function lettersOf(element: any, rect: DOMRect): { letters: number[]; words: Box | null } {
     const places: number[] = []
+    let [left, top, right, bottom] = [Infinity, Infinity, -Infinity, -Infinity]
     const range = document.createRange()
     const nodes = element.childNodes
     for (let i = 0; i < nodes.length; i++) {
@@ -72,10 +74,15 @@ function collect(styles: string[]): Found[] {
         range.setStart(nodes[i], at)
         range.setEnd(nodes[i], at + 1)
         const letter = range.getBoundingClientRect()
-        if (letter.width) places.push(Math.round(letter.x - rect.x), Math.round(letter.y - rect.y))
+        if (!letter.width) continue
+        places.push(Math.round(letter.x - rect.x), Math.round(letter.y - rect.y))
+        left = Math.min(left, letter.left)
+        top = Math.min(top, letter.top)
+        right = Math.max(right, letter.right)
+        bottom = Math.max(bottom, letter.bottom)
       }
     }
-    return places
+    return { letters: places, words: places.length ? { x: left, y: top, width: right - left, height: bottom - top } : null }
   }
 
   const paints = (style: CSSStyleDeclaration) => style.boxShadow !== 'none' || parseFloat(style.borderTopWidth) > 0 ||
@@ -115,7 +122,7 @@ function collect(styles: string[]): Found[] {
         const names = textual ? styles : tag === 'svg' ? ['color', 'opacity'] : ['opacity']
         const css: Record<string, string> = {}
         for (let i = 0; i < names.length; i++) css[names[i]!] = style.getPropertyValue(names[i]!)
-        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, letters: lettersOf(element, rect), anchored: held, outer: inside!, surface: painted })
+        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, ...lettersOf(element, rect), anchored: held, outer: inside!, surface: painted })
       }
     }
 
@@ -188,11 +195,12 @@ async function sample(page: Page): Promise<Look> {
       const at = await frameness(frame, known)
       if (!at) continue
       for (const part of await frame.evaluate(collect, STYLES)) {
-        const box = { ...part.box, x: part.box.x + at.box.x + at.left, y: part.box.y + at.box.y + at.top }
+        const placed = (inner: Box) => ({ ...inner, x: inner.x + at.box.x + at.left, y: inner.y + at.box.y + at.top })
+        const box = placed(part.box)
         // Scrolled or cut away inside the frame.
         if (box.x >= at.box.x + at.box.width || box.y >= at.box.y + at.box.height ||
           box.x + box.width <= at.box.x || box.y + box.height <= at.box.y) continue
-        found.push({ ...part, box, anchored: at.anchored, outer: at.outer ?? at.box, surface: at.box })
+        found.push({ ...part, box, words: part.words && placed(part.words), anchored: at.anchored, outer: at.outer ?? at.box, surface: at.box })
       }
     } catch {
       // The frame went away while it was being read.
@@ -210,6 +218,7 @@ async function sample(page: Page): Promise<Look> {
     const off = sideways || (part.anchored && outside)
     const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css, letters: part.letters }
     if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
+    if (part.words) result.words = round(part.words)
     if (off) result.off = true
     else if (outside) result.below = true
     if (part.surface) result.surface = round(part.surface)
@@ -258,7 +267,7 @@ const withoutDigits = (name: string) => name.replace(/\d+/g, '#')
 const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) <= TOLERANCE && Math.abs(a.y - b.y) <= TOLERANCE
 
 /** Pairs parts by name. What is left over is paired by name without numbers, then by role and place. */
-function pair(polite: Look, rude: Look): { pairs: [Part, Part, boolean][]; missing: Part[]; extra: Part[] } {
+export function pair(polite: Look, rude: Look): { pairs: [Part, Part, boolean][]; missing: Part[]; extra: Part[] } {
   const pairs: [Part, Part, boolean][] = []
   let missing = polite
   let extra = [...rude]

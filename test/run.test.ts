@@ -267,3 +267,34 @@ test('causes come before what they did, whenever they were seen', async () => {
   })
   assert.deepEqual(report.results[0]!.problems.map((p) => `${p.moment} ${p.kind}`), ['more missing', 'start changed', 'more changed'])
 })
+
+const seen = async (code: string, only: string) => {
+  const dir = folder({ 'x.js': `addEventListener('DOMContentLoaded', () => {${code}})` })
+  return (await run(join(dir, 'x.js'), { only: [only] })).results[0]!.problems.map((p) => p.message)
+}
+const text = `const p = document.createElement('p')
+  p.textContent = 'What was good?'
+  p.style.cssText = 'position:fixed;left:900px;top:300px;margin:0;color:#000;font:16px sans-serif;' + more
+  document.body.append(p)`
+
+test('black text without a background of its own is lost on the dark page', async () => {
+  assert.deepEqual(await seen(`const more = ''; ${text}`, 'dark'), ['p "What was good?" is there, but it cannot be seen'])
+  assert.deepEqual(await seen(`const more = 'background:#fff'; ${text}`, 'dark'), [])
+  // The background may also come from an element beside it.
+  assert.deepEqual(await seen(`const box = document.createElement('div')
+    box.style.cssText = 'position:fixed;left:880px;top:280px;width:200px;height:80px;background:#fff'
+    document.body.append(box)
+    const more = ''; ${text}`, 'dark'), [])
+})
+
+test('a refused style that changes nothing on the screen is not a problem', async () => {
+  const tries = `const style = document.createElement('style')
+    style.textContent = 'p { box-shadow: 0 0 20px red }'
+    document.head.append(style)
+    const more = ''; ${text}`
+  const adopts = `const sheet = new CSSStyleSheet()
+    sheet.replaceSync('p { box-shadow: 0 0 20px red }')
+    document.adoptedStyleSheets = [sheet];`
+  assert.deepEqual(await seen(tries + ';' + adopts, 'strict-csp'), [])
+  assert.deepEqual(await seen(tries, 'strict-csp'), ['the security policy refused an inline style'])
+})
