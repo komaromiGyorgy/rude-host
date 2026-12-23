@@ -1,31 +1,49 @@
-// Runs the widgets in examples/ai/ and examples/ai/repair/ and writes down what broke.
-import { writeFileSync } from 'node:fs'
+// Uses the widgets that models wrote, in examples/ai/, on all 14 pages like a visitor would, and writes down what broke.
+//   node scripts/ai.ts [start of a name]     all of them, or only drafts/haiku-with-rules and the like
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { run } from '../src/index.ts'
+import { PoliteError, run } from '../src/index.ts'
 import { line } from '../src/report/text.ts'
 
-const here = (file: string) => fileURLToPath(new URL(`../${file}`, import.meta.url))
-let browser = ''
-let date = ''
+interface Verdict {
+  broke: string[] | null // null when it fails on a normal page already
+  first?: Record<string, string>
+  failed?: string
+  manners?: string[]
+}
 
-async function results(folder: string, names: string[]) {
-  const found: Record<string, { broke: string[]; first: Record<string, string>; manners: string[] }> = {}
-  for (const name of names) {
-    const report = await run(here(`${folder}/${name}.js`), { check: here('examples/feedback/feedback.check.js') })
+const here = (file: string) => fileURLToPath(new URL(`../examples/ai/${file}`, import.meta.url))
+const RESULTS = here('results.json')
+const check = fileURLToPath(new URL('../examples/feedback/feedback.check.js', import.meta.url))
+
+const names = ['drafts', 'repair'].flatMap((folder) => (
+  readdirSync(here(folder)).filter((file) => file.endsWith('.js')).sort().map((file) => `${folder}/${file.slice(0, -3)}`)
+))
+const start = process.argv[2] ?? ''
+const found: Record<string, Verdict> = {}
+let about = {}
+
+for (const name of names.filter((one) => one.startsWith(start))) {
+  try {
+    const report = await run(here(`${name}.js`), { check })
     const broken = report.results.filter((result) => !result.ok)
     found[name] = {
       broke: broken.map((result) => result.page.id),
       first: Object.fromEntries(broken.map((result) => [result.page.id, line(result.problems[0]!)])),
-      manners: report.manners,
+      ...report.manners.length ? { manners: report.manners } : {},
     }
-    ;({ browser, date } = report)
-    console.log(`${name}: breaks on ${broken.length} of ${report.results.length} pages`)
-    for (const result of broken) console.log(`  ${result.page.id}\n    ${result.problems.map(line).join('\n    ')}`)
-    for (const manner of report.manners) console.log(`  manners: ${manner}`)
+    about = { date: report.date, browser: report.browser, pages: report.results.length }
+    console.log(`${name}: ${broken.length} of ${report.results.length}${broken.length ? `: ${found[name].broke!.join(', ')}` : ''}`)
+  } catch (error) {
+    if (!(error instanceof PoliteError)) throw error
+    found[name] = { broke: null, failed: error.message }
+    console.log(`${name}: ${error.message}`)
   }
-  return found
 }
 
-const models = await results('examples/ai', ['haiku', 'sonnet', 'opus'])
-const repair = await results('examples/ai/repair', ['without-1', 'without-2', 'without-3', 'advice-1', 'advice-2', 'advice-3', 'with-1', 'with-2', 'with-3'])
-writeFileSync(here('examples/ai/results.json'), `${JSON.stringify({ date, browser, pages: 14, models, repair }, null, 2)}\n`)
+// Read again just before writing, so that two parts can run side by side.
+const before = JSON.parse(readFileSync(RESULTS, 'utf8')) as { widgets?: Record<string, Verdict> }
+const widgets = { ...before.widgets, ...found }
+writeFileSync(RESULTS, `${JSON.stringify({
+  ...about, widgets: Object.fromEntries(names.filter((name) => widgets[name]).map((name) => [name, widgets[name]])),
+}, null, 2)}\n`)

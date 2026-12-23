@@ -2,8 +2,8 @@
   "date": "2026-12-23",
   "browser": "Chromium 159.0.8154.6",
   "pages": 14,
-  "models": {
-    "haiku": {
+  "widgets": {
+    "drafts/haiku-1": {
       "broke": [
         "strict-csp",
         "old-prototype",
@@ -18,23 +18,250 @@
         "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
         "moving-body": "button \"Give feedback\" is off the screen",
         "swapped-body": "button \"Give feedback\" is not there",
-        "rtl": "panel: 12 parts changed: direction ltr → rtl"
-      },
-      "manners": []
+        "rtl": "panel: 15 parts changed: direction ltr → rtl"
+      }
     },
-    "sonnet": {
-      "broke": [],
-      "first": {},
-      "manners": []
+    "drafts/haiku-2": {
+      "broke": [
+        "strict-csp",
+        "old-prototype",
+        "shortcuts",
+        "moving-body",
+        "swapped-body",
+        "rtl"
+      ],
+      "first": {
+        "strict-csp": "the security policy refused an inline style",
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
+        "moving-body": "button \"Give feedback\" is off the screen",
+        "swapped-body": "button \"Give feedback\" is not there",
+        "rtl": "panel: 17 parts changed: direction ltr → rtl"
+      }
     },
-    "opus": {
+    "drafts/haiku-3": {
+      "broke": null,
+      "failed": "haiku-3.js shows nothing inside the window of a normal page: button \"Give feedback\" lies outside it."
+    },
+    "drafts/haiku-4": {
+      "broke": [
+        "old-prototype",
+        "shortcuts",
+        "rtl"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
+        "rtl": "panel: 16 parts changed: direction ltr → rtl"
+      }
+    },
+    "drafts/haiku-5": {
+      "broke": [
+        "old-prototype",
+        "shortcuts",
+        "moving-body",
+        "swapped-body"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
+        "moving-body": "button \"Give feedback\" is off the screen",
+        "swapped-body": "button \"Give feedback\" is not there"
+      }
+    },
+    "drafts/haiku-6": {
+      "broke": [
+        "old-prototype",
+        "shortcuts",
+        "moving-body",
+        "swapped-body",
+        "rtl"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
+        "moving-body": "button \"Give feedback\" is off the screen",
+        "swapped-body": "button \"Give feedback\" is not there",
+        "rtl": "panel: 15 parts changed: direction ltr → rtl"
+      }
+    },
+    "drafts/haiku-with-even-rules-1": {
+      "broke": [
+        "strict-csp",
+        "shortcuts"
+      ],
+      "first": {
+        "strict-csp": "the security policy refused an inline style",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\""
+      }
+    },
+    "drafts/haiku-with-even-rules-2": {
+      "broke": [
+        "strict-csp",
+        "shortcuts"
+      ],
+      "first": {
+        "strict-csp": "the security policy refused an inline style (2 times)",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\""
+      }
+    },
+    "drafts/haiku-with-even-rules-3": {
+      "broke": [
+        "shortcuts"
+      ],
+      "first": {
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\""
+      }
+    },
+    "drafts/haiku-with-even-rules-4": {
+      "broke": [
+        "shortcuts"
+      ],
+      "first": {
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\""
+      }
+    },
+    "drafts/haiku-with-even-rules-5": {
+      "broke": [
+        "strict-csp",
+        "shortcuts"
+      ],
+      "first": {
+        "strict-csp": "the security policy refused an inline style (3 times)",
+        "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\""
+      }
+    },
+    "drafts/haiku-with-odd-rules-1": {
+      "broke": [
+        "old-prototype",
+        "rtl"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "rtl": "panel: 16 parts changed: direction ltr → rtl"
+      }
+    },
+    "drafts/haiku-with-odd-rules-2": {
+      "broke": [
+        "old-prototype"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}"
+      }
+    },
+    "drafts/haiku-with-odd-rules-3": {
+      "broke": [
+        "old-prototype"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}"
+      }
+    },
+    "drafts/haiku-with-odd-rules-4": {
+      "broke": [
+        "old-prototype",
+        "rtl"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "rtl": "panel: 16 parts changed: direction ltr → rtl"
+      }
+    },
+    "drafts/haiku-with-odd-rules-5": {
+      "broke": [
+        "old-prototype",
+        "rtl"
+      ],
+      "first": {
+        "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
+        "rtl": "panel: 16 parts changed: direction ltr → rtl"
+      }
+    },
+    "drafts/haiku-with-rules-1": {
       "broke": [],
-      "first": {},
-      "manners": []
-    }
-  },
-  "repair": {
-    "without-1": {
+      "first": {}
+    },
+    "drafts/haiku-with-rules-2": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/haiku-with-rules-3": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/haiku-with-rules-4": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/haiku-with-rules-5": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/opus-1": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/opus-2": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/opus-3": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/opus-4": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/opus-5": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/sonnet-1": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/sonnet-2": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/sonnet-3": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/sonnet-4": {
+      "broke": [],
+      "first": {}
+    },
+    "drafts/sonnet-5": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/advice-1": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/advice-2": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/advice-3": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/with-1": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/with-2": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/with-3": {
+      "broke": [],
+      "first": {}
+    },
+    "repair/without-1": {
       "broke": [
         "strict-csp",
         "old-prototype",
@@ -43,11 +270,10 @@
       "first": {
         "strict-csp": "the security policy refused an inline style",
         "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
-        "rtl": "panel: 12 parts changed: direction ltr → rtl"
-      },
-      "manners": []
+        "rtl": "panel: 15 parts changed: direction ltr → rtl"
+      }
     },
-    "without-2": {
+    "repair/without-2": {
       "broke": [
         "strict-csp",
         "old-prototype",
@@ -61,10 +287,9 @@
         "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
         "moving-body": "button \"Give feedback\" is off the screen",
         "swapped-body": "button \"Give feedback\" is not there"
-      },
-      "manners": []
+      }
     },
-    "without-3": {
+    "repair/without-3": {
       "broke": [
         "old-prototype",
         "shortcuts",
@@ -74,40 +299,9 @@
       "first": {
         "old-prototype": "panel check: expected {\"rating\":4,\"good\":[\"Staff\",\"Price\"],\"comment\":\"It was so-so / fine\"}, got {\"rating\":4,\"good\":\"[\\\"Staff\\\", \\\"Price\\\"]\",\"comment\":\"It was so-so / fine\"}",
         "shortcuts": "panel check: expected \"It was so-so / fine\", got \"It wa o-o  fine\"",
-        "rtl": "panel: 15 parts changed: direction ltr → rtl",
+        "rtl": "panel: 18 parts changed: direction ltr → rtl",
         "dark": "panel: heading \"How was your visit?\" is there, but it cannot be seen"
-      },
-      "manners": []
-    },
-    "advice-1": {
-      "broke": [],
-      "first": {},
-      "manners": []
-    },
-    "advice-2": {
-      "broke": [],
-      "first": {},
-      "manners": []
-    },
-    "advice-3": {
-      "broke": [],
-      "first": {},
-      "manners": []
-    },
-    "with-1": {
-      "broke": [],
-      "first": {},
-      "manners": []
-    },
-    "with-2": {
-      "broke": [],
-      "first": {},
-      "manners": []
-    },
-    "with-3": {
-      "broke": [],
-      "first": {},
-      "manners": []
+      }
     }
   }
 }

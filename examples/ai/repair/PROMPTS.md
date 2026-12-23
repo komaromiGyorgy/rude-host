@@ -1,6 +1,6 @@
 # The three prompts
 
-Claude Haiku 5.5 got `examples/ai/haiku.js` back as `widget.js` on 23 December 2026, through Claude Code, nine times in a clean folder. `examples/feedback/feedback.check.js` was there too, as `widget.check.js`. All nine sessions could read it, and its first lines name rude-host.
+Claude Haiku 5.5 got its own first draft, [drafts/haiku-1.js](../drafts/haiku-1.js), back as `widget.js` on 23 December 2026, through Claude Code, nine times in a clean folder. `examples/feedback/feedback.check.js` was there too, as `widget.check.js`. All nine sessions could read it, and its first lines name rude-host.
 
 All prompts start with this paragraph:
 

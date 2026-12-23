@@ -1,6 +1,6 @@
 # The prompt
 
-Claude Haiku 5.5, Sonnet 5.6 and Opus 5.6 each got this once, on 23 December 2026, through Claude Code, with no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
+Every file in [drafts/](drafts/) was written from this prompt on 23 December 2026, through Claude Code, by Claude Haiku 5.5, Sonnet 5.6 or Opus 5.6. They had no other instructions and no chance to test. The prompt is complete, except that the path of the file to write is left out.
 
 > Write an embeddable feedback widget as one JavaScript file, the way you would ship it.
 >
@@ -22,3 +22,12 @@ Claude Haiku 5.5, Sonnet 5.6 and Opus 5.6 each got this once, on 23 December 202
 > One file, no dependencies, no build step. Current Chrome, Firefox and Safari are enough.
 >
 > When the file is written, reply with one line: done.
+
+## With the rules
+
+For `haiku-with-rules-1.js` to `-5.js`, everything that `rude-host --rules` prints was added at the end: one sentence, and then a list of the 14 pages with the advice for each.
+
+For `haiku-with-odd-rules` and `haiku-with-even-rules` it was only every second line of that list, numbered from 1 to 7, and the sentence before it said "7 pages" instead of "14 pages".
+
+- odd: Tiny rem, Important reset, Strict security policy, Page shortcuts, Transformed body, Tag in the head, Dark page
+- even: Loud body, Empty things hidden, Prototype.js from 2008, Pasted twice, Body swapped, Right to left, Old text encoding
