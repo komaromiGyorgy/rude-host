@@ -1,5 +1,7 @@
 #!/usr/bin/env node
+import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
+import { html } from './report/html.ts'
 import { list, text } from './report/text.ts'
 import { run } from './run.ts'
 import type { Report } from './types.ts'
@@ -30,6 +32,7 @@ async function main(): Promise<number> {
     options: {
       check: { type: 'string' },
       only: { type: 'string' },
+      html: { type: 'string' },
       json: { type: 'boolean' },
       list: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
@@ -51,11 +54,13 @@ async function main(): Promise<number> {
 
   const only = values.only?.split(',').map((id) => id.trim()).filter(Boolean)
   const report = await run(positionals[0]!, { check: values.check, only })
+  if (values.html) writeFileSync(values.html, html(report))
   if (values.json) {
     process.stdout.write(json(report))
   } else {
     process.stdout.write(text(report, colour))
     if (!values.check) process.stdout.write('\nNo --check file, so nothing was clicked or typed.\n')
+    if (values.html) process.stdout.write(`\nHTML report: ${values.html}\n`)
   }
   return report.results.every((result) => result.ok) ? 0 : 1
 }

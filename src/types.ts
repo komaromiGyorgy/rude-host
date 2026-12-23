@@ -24,6 +24,7 @@ export interface Part {
   flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
   moving?: boolean // never held still, so its box and text are not compared
   off?: boolean // outside the window
+  surface?: Box // the painted box of the embed that the part sits on, for the screenshots
 }
 
 export type Look = Part[]

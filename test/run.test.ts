@@ -118,3 +118,19 @@ test('an embed inside an iframe is looked at', async () => {
   assert.ok(report.results[0]!.shots[0]!.crop.x > 900)
 })
 
+
+test('the picture shows the whole box around the parts, not only the parts', async () => {
+  const boxed = folder({
+    'boxed.js': `addEventListener('DOMContentLoaded', () => {
+      const panel = document.createElement('div')
+      panel.setAttribute('style', 'position:fixed;left:400px;top:200px;width:300px;height:200px;background:#eee')
+      const text = document.createElement('p')
+      text.textContent = 'Hello'
+      text.setAttribute('style', 'margin:80px 100px;width:50px')
+      panel.append(text)
+      document.body.append(panel)
+    })`,
+  })
+  const report = await run(join(boxed, 'boxed.js'), { only: ['tiny-rem'] })
+  assert.deepEqual(report.results[0]!.shots[0]!.crop, { x: 360, y: 160, width: 380, height: 280 })
+})

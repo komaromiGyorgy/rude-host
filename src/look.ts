@@ -4,7 +4,12 @@ import type { Box, Look, Part, Problem } from './types.ts'
 /** Difference in position or size that is not worth a word. */
 const TOLERANCE = 2
 
-interface Found { role: string; text: string; box: Box; css: Record<string, string>; anchored: boolean; outer: Box }
+interface Found {
+  role: string; text: string; box: Box; css: Record<string, string>
+  anchored: boolean
+  outer: Box // the embed's outermost element around the part
+  surface: Box | null // the outermost element of the embed around the part that paints a box
+}
 
 const STYLES = [
   'color', 'background-color', 'font-family', 'font-size', 'font-weight', 'letter-spacing',
@@ -53,7 +58,10 @@ function collect(styles: string[]): Found[] {
     return ownText || clean(element.getAttribute('title')) || clean(element.getAttribute('placeholder'))
   }
 
-  function walk(element: any, anchored: boolean, outer: Box | null) {
+  const paints = (style: CSSStyleDeclaration) => style.boxShadow !== 'none' || parseFloat(style.borderTopWidth) > 0 ||
+    !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)
+
+  function walk(element: any, anchored: boolean, outer: Box | null, surface: Box | null) {
     const tag = element.localName
     if (skip.indexOf(' ' + tag + ' ') !== -1) return
     const style = getComputedStyle(element)
@@ -65,6 +73,7 @@ function collect(styles: string[]): Found[] {
     const rect = element.getBoundingClientRect()
     const box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
     const inside = outer || (isHost ? null : box)
+    const painted = surface || (!isHost && rect.width > 0 && rect.height > 0 && paints(style) ? box : null)
 
     const shown = !isHost && rect.width > 0 && rect.height > 0 && element.checkVisibility({
       checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true,
@@ -86,20 +95,20 @@ function collect(styles: string[]): Found[] {
         const names = textual ? styles : tag === 'svg' ? ['color', 'opacity'] : ['opacity']
         const css: Record<string, string> = {}
         for (let i = 0; i < names.length; i++) css[names[i]!] = style.getPropertyValue(names[i]!)
-        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, anchored: held, outer: inside! })
+        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, anchored: held, outer: inside!, surface: painted })
       }
     }
 
     if (tag === 'svg') return
     if (element.shadowRoot) {
       const children = element.shadowRoot.children
-      for (let i = 0; i < children.length; i++) walk(children[i], held, inside)
+      for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted)
     }
     const children = element.children
-    for (let i = 0; i < children.length; i++) walk(children[i], held, inside)
+    for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted)
   }
 
-  walk(document.documentElement, false, null)
+  walk(document.documentElement, false, null, null)
   return found
 }
 
@@ -163,7 +172,7 @@ async function sample(page: Page): Promise<Look> {
         // Scrolled or cut away inside the frame.
         if (box.x >= at.box.x + at.box.width || box.y >= at.box.y + at.box.height ||
           box.x + box.width <= at.box.x || box.y + box.height <= at.box.y) continue
-        found.push({ ...part, box, anchored: at.anchored, outer: at.outer ?? at.box })
+        found.push({ ...part, box, anchored: at.anchored, outer: at.outer ?? at.box, surface: at.box })
       }
     } catch {
       // The frame went away while it was being read.
@@ -181,6 +190,7 @@ async function sample(page: Page): Promise<Look> {
     const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css }
     if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
     if (off) result.off = true
+    if (part.surface) result.surface = round(part.surface)
     return result
   })
 }

@@ -180,10 +180,11 @@ const visit = (browser: Browser, embed: Embed, page: RudePage, check: Check) =>
 function cropOf(parts: Look, window: { width: number; height: number }): { crop: Box; full: boolean } {
   const shown = parts.filter((part) => !part.off)
   if (!shown.length) return { crop: { x: 0, y: 0, ...window }, full: false }
-  const left = Math.min(...shown.map((p) => p.box.x)) - MARGIN
-  const top = Math.min(...shown.map((p) => p.box.y)) - MARGIN
-  const right = Math.max(...shown.map((p) => p.box.x + p.box.width)) + MARGIN
-  const bottom = Math.max(...shown.map((p) => p.box.y + p.box.height)) + MARGIN
+  const boxes = shown.flatMap((part) => part.surface ? [part.box, part.surface] : [part.box])
+  const left = Math.min(...boxes.map((b) => b.x)) - MARGIN
+  const top = Math.min(...boxes.map((b) => b.y)) - MARGIN
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + MARGIN
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + MARGIN
   // Something that scrolls with the page may be further down than the window is high.
   const full = shown.every((part) => part.flow) && bottom > window.height
   const x = Math.max(0, left)
