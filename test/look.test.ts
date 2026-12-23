@@ -138,6 +138,14 @@ test('parts that all moved by the same amount are one problem', async () => {
   ])
 })
 
+test('the ring of several parts goes round all of them, and 1 px of rounding does not split them', () => {
+  const part = (name: string, x: number, y: number) => ({ name, css: {}, box: { x, y, width: 10, height: 10 } })
+  const problems = differ([part('a', 100, 100), part('b', 200, 150)], [part('a', 92, 92), part('b', 192, 143)], 'start')
+  assert.deepEqual(problems.map((p) => p.message), ['2 parts changed: moved 8 px left, 8 px up'])
+  assert.deepEqual(problems[0]!.polite, { x: 100, y: 100, width: 110, height: 60 })
+  assert.deepEqual(problems[0]!.rude, { x: 92, y: 92, width: 110, height: 61 })
+})
+
 test('what never stops animating is not reported as changed', async () => {
   const pulse = `<style data-host>@keyframes p { from { opacity: .2; color: red; transform: scale(.8) } to { opacity: 1; color: blue; transform: scale(1.2) } }</style>
     <button style="${fixed};width:100px;height:30px;animation:p .7s linear infinite alternate">Buy</button>`

@@ -64,6 +64,17 @@ test('a failed text check strikes out the lost letters', async () => {
   assert.equal(lost.join(''), 'sss/')
 })
 
+test('letters that should not be there are marked in the second text', () => {
+  const out = html({
+    embed: 'x.js', browser: 'b', date: 'd', manners: [],
+    results: [{
+      page: pages[5]!, ok: false, shots: [],
+      problems: [{ kind: 'check', moment: 'start', message: 'm', expected: '["a"]', actual: '"[\\"a\\"]"' }],
+    }],
+  })
+  assert.match(out, /got:<span class="diff"><ins>&quot;<\/ins>\[<ins>\\<\/ins>&quot;a<ins>\\<\/ins>&quot;\]<ins>&quot;<\/ins><\/span>/)
+})
+
 test('a page that does something to a sentence shows the sentence its way', async () => {
   const strip = page.locator('section').first().locator('iframe')
   assert.equal(await strip.getAttribute('sandbox'), '')
@@ -120,8 +131,8 @@ test('the picture is of the moment with most to see, and the ring is on somethin
   const changed = html(report('button "Go" changed: direction ltr → rtl'))
   assert.match(changed, /src="data:,panel"/)
   assert.doesNotMatch(changed, /src="data:,start"/)
-  assert.match(changed, /class="ring"[^>]*left:47\.00%/) // box(100) less the padding
-  assert.match(changed, /class="ring"[^>]*left:72\.00%/) // box(150)
+  assert.match(changed, /class="ring"[^>]*left:max\(0px,50\.00% - 8px\)/) // box(100)
+  assert.match(changed, /class="ring"[^>]*left:max\(0px,75\.00% - 8px\)/) // box(150)
   assert.match(html(report('button "Go" is off the screen')), /src="data:,start"/)
 })
 

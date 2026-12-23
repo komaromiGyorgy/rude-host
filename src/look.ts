@@ -306,6 +306,19 @@ function named(changes: string[]): string {
 const text = (name: string) => name.slice(role(name).length + 1)
 const pixels = (value: string) => value.replace(/(\d+\.\d{3,})px/g, (_, n) => `${Math.round(Number(n) * 100) / 100}px`)
 
+/** One box around all the parts that can be seen. */
+function around(parts: Part[]): Box {
+  const seen = parts.filter((part) => !part.off)
+  const boxes = (seen.length ? seen : parts).map((part) => part.box)
+  const x = Math.min(...boxes.map((box) => box.x))
+  const y = Math.min(...boxes.map((box) => box.y))
+  return {
+    x, y,
+    width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+    height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+  }
+}
+
 export function differ(polite: Look, rude: Look, moment: string): Problem[] {
   const { pairs, missing, extra } = pair(polite, rude)
   const gone: Problem[] = missing.map((part) => (
@@ -316,11 +329,11 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
   ))
 
   const off: Problem[] = []
-  const changes: { part: Part; other: Part; style: string[]; place: string[]; shift?: string }[] = []
+  const changes: { part: Part; other: Part; style: string[]; place: string[]; dx: number; dy: number }[] = []
   for (const [part, other, renamed] of pairs) {
     const style: string[] = []
     const place: string[] = []
-    let shift: string | undefined
+    let [dx, dy] = [0, 0]
     const moving = part.moving || other.moving
     if (renamed && !moving) style.push(`text ${text(part.name)} → ${text(other.name)}`)
     for (const name in part.css) {
@@ -333,21 +346,25 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
       const [a, b] = part.flow && other.flow ? [part.flow, other.flow] : [part.box, other.box]
       const sizes = [['x', a.x, b.x], ['y', a.y, b.y], ['width', part.box.width, other.box.width], ['height', part.box.height, other.box.height]] as const
       for (const [name, from, to] of sizes) if (Math.abs(from - to) > TOLERANCE) place.push(`${name} ${from} → ${to}`)
-      shift = shifted(b.x - a.x, b.y - a.y)
+      ;[dx, dy] = [b.x - a.x, b.y - a.y]
     }
     const shows = place.length || FIELD.test(part.name) || (!moving && !sameLetters(part.letters, other.letters))
     const told = shows ? style : style.filter((change) => !QUIET.test(change))
-    if (told.length || place.length) changes.push({ part, other, style: told, place, shift })
+    if (told.length || place.length) changes.push({ part, other, style: told, place, dx, dy })
   }
 
   // Parts that did nothing but move by the same amount are told once, like any other shared change.
-  const shifts = new Map<string, typeof changes>()
+  const shifts: (typeof changes)[] = []
   for (const change of changes) {
-    if (change.style.length || !change.shift) continue
-    shifts.set(change.shift, [...shifts.get(change.shift) ?? [], change])
+    if (change.style.length || !(change.dx || change.dy)) continue
+    // Rounding can make 1 px of difference.
+    const same = shifts.find(([first]) => Math.abs(first!.dx - change.dx) <= 1 && Math.abs(first!.dy - change.dy) <= 1)
+    if (same) same.push(change)
+    else shifts.push([change])
   }
-  for (const [shift, moved] of shifts) {
-    if (moved.length < 2) continue
+  for (const moved of shifts) {
+    const shift = shifted(moved[0]!.dx, moved[0]!.dy)
+    if (moved.length < 2 || !shift) continue
     for (const change of moved) {
       change.style.push(shift)
       change.place = change.place.filter((line) => !/^[xy] /.test(line))
@@ -370,10 +387,11 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
   const together: Problem[] = [...groups.values()]
     .sort((a, b) => b.members.length - a.members.length)
     .map((group) => {
-      const first = changes[group.members[0]!]!
+      const members = group.members.map((index) => changes[index]!)
       return {
         kind: 'changed', moment, message: `${group.members.length} parts changed: ${named(group.changes)}`,
-        polite: first.part.box, rude: first.other.box,
+        polite: around(members.map(({ part }) => part)),
+        rude: around(members.map(({ other }) => other)),
       }
     })
 

@@ -38,7 +38,7 @@ figcaption{font-weight:700;margin-bottom:6px}
 .told li{margin-bottom:8px}
 .told summary{cursor:pointer;margin-bottom:8px}
 .diff{display:block;font-size:18px;white-space:pre-wrap}
-del{text-decoration-thickness:2px;font-weight:700}
+del,ins{text-decoration-thickness:2px;font-weight:700}
 .about{max-width:75ch;margin:20px 0 0}
 @media (max-width:760px){
   iframe.strip.loud{height:176px}
@@ -73,19 +73,14 @@ const CODE: Record<string, (page: RudePage) => string> = {
   'old-charset': () => 'content-type: text/html; charset=windows-1250',
 }
 
-/** A box of the window as percentages of a crop, a little larger than the part. Empty when outside. */
+/** A ring round a box of the window, on a picture of the crop at any size. Empty when the box is outside. */
 function ring(box: Box | undefined, crop: Box): string {
-  if (!box) return ''
-  // A whole window is shown at about half its size, so the ring needs more air there.
-  const pad = crop.width > WIDE ? 14 : 6
-  const left = Math.max(2, box.x - crop.x - pad)
-  const top = Math.max(2, box.y - crop.y - pad)
-  const right = Math.min(crop.width - 2, box.x - crop.x + box.width + pad)
-  const bottom = Math.min(crop.height - 2, box.y - crop.y + box.height + pad)
-  if (right - left < 4 || bottom - top < 4) return ''
-  const percent = (value: number, of: number) => `${(100 * value / of).toFixed(2)}%`
-  return `<span class="ring" aria-hidden="true" style="left:${percent(left, crop.width)};top:${percent(top, crop.height)};` +
-    `width:${percent(right - left, crop.width)};height:${percent(bottom - top, crop.height)}"></span>`
+  if (!box || !overlaps(box, crop)) return ''
+  // 8 px of air, so that the ring covers nothing of the part, however small the picture is.
+  const side = (inside: number, of: number) => `max(0px,${Math.max(0, 100 * inside / of).toFixed(2)}% - 8px)`
+  const [x, y] = [box.x - crop.x, box.y - crop.y]
+  return `<span class="ring" aria-hidden="true" style="left:${side(x, crop.width)};top:${side(y, crop.height)};` +
+    `right:${side(crop.width - x - box.width, crop.width)};bottom:${side(crop.height - y - box.height, crop.height)}"></span>`
 }
 
 /** Wider pictures than this share the width of the page. */
@@ -157,26 +152,32 @@ function kept(expected: string, actual: string): boolean[] {
   return result
 }
 
-function told(problem: Problem): string {
-  const { expected, actual } = problem
-  if (expected === undefined || actual === undefined) return `<li>${escape(line(problem))}</li>`
-  const still = kept(expected, actual)
-  let struck = ''
-  let lost = ''
+/** A text with the characters that the other one does not have set in `tag`. */
+function marked(value: string, other: string, tag: 'del' | 'ins'): string {
+  const still = kept(value, other)
+  let out = ''
+  let odd = ''
   const flush = () => {
-    if (lost) struck += `<del>${escape(lost)}</del>`
-    lost = ''
+    if (odd) out += `<${tag}>${escape(odd)}</${tag}>`
+    odd = ''
   }
-  ;[...expected].forEach((character, i) => {
-    if (still[i] === false) lost += character
+  ;[...value].forEach((character, i) => {
+    if (still[i] === false) odd += character
     else {
       flush()
-      struck += escape(character)
+      out += escape(character)
     }
   })
   flush()
+  return out
+}
+
+function told(problem: Problem): string {
+  const { expected, actual } = problem
+  if (expected === undefined || actual === undefined) return `<li>${escape(line(problem))}</li>`
   const moment = problem.moment === 'start' ? '' : `${escape(problem.moment)} `
-  return `<li>${moment}check, expected:<span class="diff">${struck}</span>got:<span class="diff">${escape(actual)}</span></li>`
+  return `<li>${moment}check, expected:<span class="diff">${marked(expected, actual, 'del')}</span>` +
+    `got:<span class="diff">${marked(actual, expected, 'ins')}</span></li>`
 }
 
 function band(name: string, result: PageResult): string {
