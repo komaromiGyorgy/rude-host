@@ -37,7 +37,7 @@ export async function launch(): Promise<Browser> {
   try {
     return await chromium.launch({ channel: 'chrome' })
   } catch {
-    throw new BrowserMissing('no browser found. Run: npx playwright-core install chromium')
+    throw new BrowserMissing('no browser found. Run: npx playwright-core install --only-shell chromium')
   }
 }
 
