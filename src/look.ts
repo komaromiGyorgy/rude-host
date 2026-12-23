@@ -3,6 +3,8 @@ import type { Box, Look, Part, Problem } from './types.ts'
 
 /** Difference in position or size that is not worth a word. */
 const TOLERANCE = 2
+/** Changed properties named in one line. */
+const MOST = 4
 
 interface Found {
   role: string; text: string; box: Box; css: Record<string, string>
@@ -204,10 +206,12 @@ async function sample(page: Page): Promise<Look> {
     count.set(base, number)
     const box = round(part.box)
     const sideways = box.x + box.width <= 0 || box.x >= window.width
-    const off = sideways || (part.anchored && (box.y + box.height <= 0 || box.y >= window.height))
+    const outside = box.y + box.height <= 0 || box.y >= window.height
+    const off = sideways || (part.anchored && outside)
     const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css, letters: part.letters }
     if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
     if (off) result.off = true
+    else if (outside) result.below = true
     if (part.surface) result.surface = round(part.surface)
     return result
   })
@@ -290,6 +294,15 @@ const FIELD = /^(textbox|combobox|searchbox|spinbutton)\b/
 const sameLetters = (a: number[] = [], b: number[] = []) =>
   a.length === b.length && a.every((place, i) => Math.abs(place - b[i]!) <= TOLERANCE)
 
+/** The first four changes, and how many more. When there are more, where the part went comes first. */
+function named(changes: string[]): string {
+  const place = (change: string) => /^(text|moved|x|y|width|height) /.test(change)
+  const more = changes.length - MOST
+  if (more <= 0) return changes.join(', ')
+  const first = [...changes.filter(place), ...changes.filter((change) => !place(change))].slice(0, MOST)
+  return `${first.join(', ')} and ${more} more ${more === 1 ? 'property' : 'properties'}`
+}
+
 const text = (name: string) => name.slice(role(name).length + 1)
 const pixels = (value: string) => value.replace(/(\d+\.\d{3,})px/g, (_, n) => `${Math.round(Number(n) * 100) / 100}px`)
 
@@ -314,7 +327,7 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
       const [from, to] = [part.css[name]!, other.css[name]]
       if (to !== undefined && from !== to) style.push(`${name} ${pixels(from)} → ${pixels(to)}`)
     }
-    if (other.off && !part.off) {
+    if (!part.off && (other.off || (other.below && !part.flow))) {
       off.push({ kind: 'changed', moment, message: `${part.name} is off the screen`, polite: part.box, rude: other.box })
     } else if (!moving) {
       const [a, b] = part.flow && other.flow ? [part.flow, other.flow] : [part.box, other.box]
@@ -359,7 +372,7 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
     .map((group) => {
       const first = changes[group.members[0]!]!
       return {
-        kind: 'changed', moment, message: `${group.members.length} parts changed: ${group.changes.join(', ')}`,
+        kind: 'changed', moment, message: `${group.members.length} parts changed: ${named(group.changes)}`,
         polite: first.part.box, rude: first.other.box,
       }
     })
@@ -372,7 +385,7 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
     const onlyMoved = grouped.every((change) => change.startsWith('moved '))
     if (grouped.length && !own.length && (!onlyMoved || !place.length)) return
     alone.push({
-      kind: 'changed', moment, message: `${part.name} changed: ${[...own, ...place].join(', ')}`,
+      kind: 'changed', moment, message: `${part.name} changed: ${named([...own, ...place])}`,
       polite: part.box, rude: other.box,
     })
   })

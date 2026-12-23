@@ -8,7 +8,7 @@ import { differ, look } from './look.ts'
 import { launch, open, resolveEmbed, Stuck } from './open.ts'
 import type { Embed, Guest } from './open.ts'
 import { pages, polite } from './pages/index.ts'
-import type { Box, CheckModule, Look, Problem, PageResult, Report, RudePage, Shot } from './types.ts'
+import type { Box, CheckModule, Look, Part, Problem, PageResult, Report, RudePage, Shot } from './types.ts'
 
 /** The embed already fails on the normal page, so the other pages would tell nothing. */
 export class PoliteError extends Error {}
@@ -19,14 +19,19 @@ export interface RunOptions { check?: string | CheckModule; only?: string[] }
 const PAGE_LIMIT = 60_000
 const AT_A_TIME = 3
 const MARGIN = 40
+const WINDOW: Box = { x: 0, y: 0, width: 1280, height: 720 }
 
 interface Check { module: CheckModule; file?: string }
 interface Baseline {
-  look: Look; crop: Box; full: boolean; image: string
+  look: Look; crop: Box
+  full: boolean // the embed is longer than the window: `image` is the crop, not the window
+  image: string
   took: number // ms the normal page needed to show this
 }
 /** What the normal page showed at each moment, and what a security policy refused there: an iframe may have its own. */
-interface Normal { moments: Map<string, Baseline>; refused: Set<string> }
+interface Normal { moments: Map<string, Baseline>; refused: Set<string>; cut: Cut }
+/** Cuts a box out of a picture. */
+type Cut = (image: string, box: Box) => Promise<string>
 
 export async function run(arg: string, options: RunOptions = {}): Promise<Report> {
   const known = pages.map((page) => page.id)
@@ -178,9 +183,9 @@ const visit = (browser: Browser, embed: Embed, page: RudePage, check: Check, swa
   open(browser, embed, page, { routes: check.module.routes, timeout: check.module.timeout, swapAfter })
 
 /** The crop: where the embed is, plus a margin. */
-function cropOf(parts: Look, window: { width: number; height: number }): { crop: Box; full: boolean } {
+function cropOf(parts: Look, window: Box): { crop: Box; full: boolean } {
   const shown = parts.filter((part) => !part.off)
-  if (!shown.length) return { crop: { x: 0, y: 0, ...window }, full: false }
+  if (!shown.length) return { crop: window, full: false }
   const boxes = shown.flatMap((part) => part.surface ? [part.box, part.surface] : [part.box])
   const left = Math.min(...boxes.map((b) => b.x)) - MARGIN
   const top = Math.min(...boxes.map((b) => b.y)) - MARGIN
@@ -207,8 +212,48 @@ function follows(baseline: Baseline, now: Look): Box {
   return baseline.crop
 }
 
+/** What to show of both pages: as much as is needed to see where the embed is on each. */
+function views(baseline: Baseline, now: Look): { crop: Box; rudeCrop: Box; full: boolean } {
+  const { crop } = baseline
+  const rudeCrop = follows(baseline, now)
+  const bottom = rudeCrop.y + rudeCrop.height
+  if (baseline.full || (rudeCrop !== crop && bottom > WINDOW.height)) return { crop, rudeCrop, full: true }
+
+  const everything = { crop: WINDOW, rudeCrop: WINDOW, full: false }
+  const inside = ({ box }: Part) => {
+    const [x, y] = [box.x + box.width / 2 - rudeCrop.x, box.y + box.height / 2 - rudeCrop.y]
+    return x >= 0 && y >= 0 && x <= rudeCrop.width && y <= rudeCrop.height
+  }
+  const shown = now.filter((part) => !part.off && !part.below)
+  if (shown.filter(inside).length * 2 <= shown.length) return everything
+
+  // It may have grown. Both pictures get the same extra on each side, as far as the window goes.
+  const wanted = cropOf(shown, WINDOW).crop
+  const extra = (side: (box: Box) => number, room: (box: Box) => number) =>
+    Math.max(0, Math.min(side(rudeCrop) - side(wanted), room(crop), room(rudeCrop)))
+  const left = extra((b) => b.x, (b) => b.x)
+  const top = extra((b) => b.y, (b) => b.y)
+  const right = extra((b) => -b.x - b.width, (b) => WINDOW.width - b.x - b.width)
+  const below = extra((b) => -b.y - b.height, (b) => WINDOW.height - b.y - b.height)
+  const grown = (b: Box): Box => ({ x: b.x - left, y: b.y - top, width: b.width + left + right, height: b.height + top + below })
+  return { crop: grown(crop), rudeCrop: grown(rudeCrop), full: false }
+}
+
+async function cutter(browser: Browser): Promise<Cut> {
+  const page = await browser.newPage()
+  return (image, box) => page.evaluate(async ([source, { x, y, width, height }]) => {
+    const picture = new Image()
+    picture.src = source
+    await picture.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    canvas.getContext('2d')!.drawImage(picture, -x, -y)
+    return canvas.toDataURL('image/png')
+  }, [image, box] as const)
+}
+
 async function picture(page: Page, crop: Box, full: boolean): Promise<string> {
-  const window = page.viewportSize()!
   let clip = crop
   if (full) {
     const size = await page.evaluate(() => ({
@@ -223,8 +268,8 @@ async function picture(page: Page, crop: Box, full: boolean): Promise<string> {
   } else {
     clip = {
       ...crop,
-      x: Math.min(crop.x, window.width - crop.width),
-      y: Math.min(crop.y, window.height - crop.height),
+      x: Math.min(crop.x, WINDOW.width - crop.width),
+      y: Math.min(crop.y, WINDOW.height - crop.height),
     }
   }
   // caret "initial": hiding it would add a style, which a strict page refuses and counts against the embed.
@@ -241,9 +286,9 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Nor
       const started = Date.now()
       const parts = await look(guest.page, { atLeast: name === 'start' ? 1 : 0 })
       const took = Date.now() - started
-      const { crop, full } = cropOf(parts, guest.page.viewportSize()!)
+      const { crop, full } = cropOf(parts, WINDOW)
       if (name === 'start' && !parts.length) throw new Nothing()
-      baselines.set(name, { look: parts, crop, full, took, image: await picture(guest.page, crop, full) })
+      baselines.set(name, { look: parts, crop, full, took, image: await picture(guest.page, full ? crop : WINDOW, full) })
     }))
     const failed = `${embed.name} already fails on a normal page: `
     if (guest.errors.length) throw new PoliteError(failed + tellError(guest.errors[0]!))
@@ -253,7 +298,7 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Nor
       const where = check.file ? basename(check.file) : 'the check'
       throw new PoliteError(`${failed}${where}${message.startsWith('line ') ? ' ' : ': '}${message}`)
     }
-    return { moments: baselines, refused: new Set(guest.refused.map(tellRefused)) }
+    return { moments: baselines, refused: new Set(guest.refused.map(tellRefused)), cut: await cutter(browser) }
   } catch (error) {
     if (error instanceof Stuck) throw new PoliteError(`${embed.name}: ${error.message.replace('the page', 'the normal page')}.`)
     throw error
@@ -320,10 +365,11 @@ async function once(
       // A rude page gets the time the normal page needed, and some more.
       const parts = await look(open.page, { atLeast: baseline.look.length, patience: baseline.took + 1500 })
       seen.push(...differ(baseline.look, parts, name))
-      const rudeCrop = follows(baseline, parts)
+      const { crop, rudeCrop, full } = views(baseline, parts)
       shots.push({
-        moment: name, crop: baseline.crop, rudeCrop, polite: baseline.image,
-        rude: await picture(open.page, rudeCrop, baseline.full),
+        moment: name, crop, rudeCrop,
+        polite: baseline.full ? baseline.image : await normal.cut(baseline.image, crop),
+        rude: await picture(open.page, rudeCrop, full),
       })
     }))
     moment = outcome.moment
@@ -335,7 +381,9 @@ async function once(
     await guest?.close()
   }
 
-  // Causes first, then what they did to the look, then what a visitor could no longer do.
+  // Causes first, then what is gone, then what changed, then what a visitor could no longer do.
+  const rank = ({ kind, message }: Problem) => kind === 'missing' || message.endsWith('is off the screen') ? 0 : 1
+  seen.sort((a, b) => rank(a) - rank(b))
   const refused: Problem[] = counted((guest?.refused ?? []).map(tellRefused).filter((line) => !normal.refused.has(line)))
     .map((message) => ({ kind: 'refused', moment: 'start', message }))
   const errors: Problem[] = counted((guest?.errors ?? []).filter((e) => !/TrustedHTML|TrustedScript/.test(e)).map(tellError))

@@ -21,7 +21,7 @@ export function line(problem: Problem): string {
 }
 
 /** The first three, and the check's own finding even when it comes later. */
-function chosen(problems: Problem[]): Problem[] {
+export function chosen(problems: Problem[]): Problem[] {
   const first = problems.slice(0, SHOWN)
   const check = problems.find((problem) => problem.kind === 'check')
   if (check && !first.includes(check)) first[SHOWN - 1] = check

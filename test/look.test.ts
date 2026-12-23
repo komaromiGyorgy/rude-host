@@ -164,3 +164,16 @@ test('a direction that moves the question mark, or the place where typing starts
     'textbox changed: direction ltr → rtl',
   ])
 })
+
+test('a line names at most four changes, and where the part went comes first', async () => {
+  const styles = 'color:rgb(1, 1, 1);font-size:20px;letter-spacing:1px;font-weight:700;opacity:.5;width:200px;left:10px'
+  assert.deepEqual(await messages(button('font-size:16px'), button(styles)), [
+    'button "Give feedback" changed: x 100 → 10, width 142 → 200, color rgb(0, 0, 0) → rgb(1, 1, 1), ' +
+    'font-size 16px → 20px and 3 more properties',
+  ])
+})
+
+test('a fixed part that fell into the page below the window is off the screen', async () => {
+  const fallen = '<div data-host style="height:900px"></div><button>Give feedback</button>'
+  assert.deepEqual(await messages(button(), fallen), ['button "Give feedback" is off the screen'])
+})

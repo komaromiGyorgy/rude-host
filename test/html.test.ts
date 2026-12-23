@@ -133,3 +133,52 @@ test('--html writes the file', async () => {
   assert.ok(existsSync(file))
   assert.match(readFileSync(file, 'utf8'), /sturdy\.js is fine on 1 page/)
 })
+
+test('the ring lies over a part that moved to another corner, at the same scale on both sides', async () => {
+  const away = folder({ 'away.js': `addEventListener('DOMContentLoaded', () => {
+    const b = document.createElement('button')
+    b.textContent = 'Chat'
+    b.style.cssText = 'position:fixed;box-sizing:border-box;width:100px;height:40px;' +
+      (document.dir === 'rtl' ? 'left:30px;top:20px' : 'left:1100px;top:600px')
+    document.body.append(b)
+  })` })
+  const moved = await run(join(away, 'away.js'), { only: ['rtl'] })
+  const tab = await browser.newPage()
+  await tab.setContent(html(moved))
+  for (const width of [390, 1280]) {
+    await tab.setViewportSize({ width, height: 800 })
+    const seen = await tab.locator('.shot').evaluateAll((shots) => shots.map((shot) => {
+      const image = shot.querySelector('img')!.getBoundingClientRect()
+      const ring = shot.querySelector('.ring')!.getBoundingClientRect()
+      const scale = image.width / 1280
+      const at = (value: number) => Math.round(value / scale)
+      return {
+        scale: Math.round(scale * 1000), top: image.top,
+        box: [at(ring.left - image.left), at(ring.top - image.top), at(ring.right - image.left), at(ring.bottom - image.top)],
+      }
+    }))
+    assert.equal(seen[0]!.scale, seen[1]!.scale)
+    if (width === 1280) assert.equal(seen[0]!.top, seen[1]!.top)
+    const over = ([l, t, r, b]: number[], x: number, y: number) =>
+      l! <= x && t! <= y && r! >= x + 100 && b! >= y + 40 && r! - l! < 160 && b! - t! < 100
+    assert.ok(over(seen[0]!.box, 1100, 600), String(seen[0]!.box))
+    assert.ok(over(seen[1]!.box, 30, 20), String(seen[1]!.box))
+  }
+  await tab.close()
+})
+
+test('at most three problems are open, and the check is one of them', async () => {
+  const problem = (message: string) => ({ kind: 'missing' as const, moment: 'start', message })
+  const tab = await browser.newPage()
+  await tab.setContent(html({
+    embed: 'x.js', browser: 'b', date: 'd', manners: [],
+    results: [{
+      page: pages[0]!, ok: false, shots: [],
+      problems: [...['one', 'two', 'three', 'four'].map(problem), { kind: 'check', moment: 'panel', message: 'could not use: x' }],
+    }],
+  }))
+  assert.deepEqual(await tab.locator('.told > ul > li').allTextContents(), ['one', 'two', 'panel check: could not use: x'])
+  assert.equal(await tab.locator('summary').textContent(), 'and 2 more')
+  assert.deepEqual(await tab.locator('details li').allTextContents(), ['three', 'four'])
+  await tab.close()
+})

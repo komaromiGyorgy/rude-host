@@ -212,3 +212,58 @@ test('a click that ran out of time while everything was there is tried once more
   })
   assert.deepEqual(always.results[0]!.problems.map((p) => p.message), ["could not use: getByText('Never')"])
 })
+
+const placed = (style: string, name: string, text = 'Chat') => ({
+  [name]: `addEventListener('DOMContentLoaded', () => {
+    const b = document.createElement('button')
+    b.textContent = '${text}'
+    b.style.cssText = 'position:fixed;box-sizing:border-box;width:100px;height:40px;' + (${style})
+    document.body.append(b)
+  })`,
+})
+const home = 'left:1100px;top:600px'
+
+test('when the embed went somewhere else, or is gone, the pictures show the whole window', async () => {
+  const dir = folder({
+    ...placed(`document.dir === 'rtl' ? 'left:30px;top:20px' : '${home}'`, 'corner.js'),
+    ...placed(`document.dir === 'rtl' ? 'display:none' : '${home}'`, 'gone.js'),
+  })
+  const window = { x: 0, y: 0, width: 1280, height: 720 }
+  for (const name of ['corner.js', 'gone.js']) {
+    const [shot] = (await run(join(dir, name), { only: ['rtl'] })).results[0]!.shots
+    assert.deepEqual([shot!.crop, shot!.rudeCrop], [window, window], name)
+  }
+})
+
+test('when the embed only grew, both pictures are cut wide enough for it', async () => {
+  const dir = folder(placed(`document.dir === 'rtl' ? 'left:1000px;top:600px;width:200px' : '${home}'`, 'grew.js'))
+  const [shot] = (await run(join(dir, 'grew.js'), { only: ['rtl'] })).results[0]!.shots
+  assert.deepEqual(shot!.crop, { x: 960, y: 560, width: 280, height: 120 })
+  assert.deepEqual(shot!.rudeCrop, shot!.crop)
+  // Both pictures really have that size (bytes 16 to 24 of a PNG).
+  for (const image of [shot!.polite, shot!.rude]) {
+    const png = Buffer.from(image.split(',')[1]!, 'base64')
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [280, 120])
+  }
+})
+
+test('causes come before what they did, whenever they were seen', async () => {
+  const dir = folder({ 'styled.js': `addEventListener('DOMContentLoaded', () => {
+    const add = (name, left) => {
+      const b = document.createElement('button')
+      b.textContent = name
+      b.style.cssText = 'position:fixed;top:0;left:' + left + 'px;color:' + (document.dir === 'rtl' ? 'red' : 'blue')
+      document.body.append(b)
+    }
+    add('one', 0)
+    addEventListener('more', () => { if (document.dir !== 'rtl') add('two', 200) })
+  })` })
+  const report = await run(join(dir, 'styled.js'), {
+    only: ['rtl'],
+    check: { default: async ({ page, same }) => {
+      await page.evaluate(() => { dispatchEvent(new Event('more')) })
+      await same('more')
+    } },
+  })
+  assert.deepEqual(report.results[0]!.problems.map((p) => `${p.moment} ${p.kind}`), ['more missing', 'start changed', 'more changed'])
+})

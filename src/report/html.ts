@@ -1,8 +1,5 @@
 import type { Box, PageResult, Problem, Report, RudePage, Shot } from '../types.ts'
-import { headline, line, sentence } from './text.ts'
-
-/** Problems listed openly under a page; the rest are behind "and N more". */
-const SHOWN = 5
+import { chosen, headline, line, sentence } from './text.ts'
 
 const escape = (value: string) => value
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -31,6 +28,7 @@ pre.strip{padding:14px 0;font:15px/1.6 ui-monospace,Menlo,Consolas,monospace;whi
 code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.93em}
 .evidence{display:flex;flex-wrap:wrap;gap:20px 24px;align-items:flex-start}
 figure{margin:0;max-width:100%}
+.wide{width:calc(50% - 12px)}
 figcaption{font-weight:700;margin-bottom:6px}
 .shot{position:relative;border:1px solid #767676}
 .shot img{display:block;width:100%;height:auto}
@@ -44,6 +42,7 @@ del{text-decoration-thickness:2px;font-weight:700}
 .about{max-width:75ch;margin:20px 0 0}
 @media (max-width:760px){
   iframe.strip.loud{height:176px}
+  .wide{width:100%}
 }
 `
 
@@ -77,7 +76,8 @@ const CODE: Record<string, (page: RudePage) => string> = {
 /** A box of the window as percentages of a crop, a little larger than the part. Empty when outside. */
 function ring(box: Box | undefined, crop: Box): string {
   if (!box) return ''
-  const pad = 6
+  // A whole window is shown at about half its size, so the ring needs more air there.
+  const pad = crop.width > WIDE ? 14 : 6
   const left = Math.max(2, box.x - crop.x - pad)
   const top = Math.max(2, box.y - crop.y - pad)
   const right = Math.min(crop.width - 2, box.x - crop.x + box.width + pad)
@@ -87,6 +87,9 @@ function ring(box: Box | undefined, crop: Box): string {
   return `<span class="ring" aria-hidden="true" style="left:${percent(left, crop.width)};top:${percent(top, crop.height)};` +
     `width:${percent(right - left, crop.width)};height:${percent(bottom - top, crop.height)}"></span>`
 }
+
+/** Wider pictures than this share the width of the page. */
+const WIDE = 600
 
 const overlaps = (a: Box, b: Box) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -125,7 +128,7 @@ function pictures(name: string, { page, problems, shots }: PageResult): string {
     : onPolite && move(onPolite, shot.crop, shot.rudeCrop)
 
   const figure = (caption: string, image: string, alt: string, mark: string) =>
-    `<figure style="width:${Math.round(shot.crop.width)}px"><figcaption>${caption}</figcaption>` +
+    `<figure${shot.crop.width > WIDE ? ' class="wide"' : ` style="width:${Math.round(shot.crop.width)}px"`}><figcaption>${caption}</figcaption>` +
     `<div class="shot"><img src="${escape(image)}" width="${Math.round(shot.crop.width)}" height="${Math.round(shot.crop.height)}" alt="${escape(alt)}">${mark}</div></figure>`
   const when = shot.moment === 'start' ? '' : `, at "${shot.moment}"`
   return figure('On a normal page', shot.polite, `${name} on a normal page${when}`, ring(onPolite, shot.crop)) +
@@ -178,17 +181,15 @@ function told(problem: Problem): string {
 
 function band(name: string, result: PageResult): string {
   const { page, problems } = result
-  // A text that came out wrong goes first: it is what a visitor notices.
-  const wrong = (p: Problem) => p.kind === 'check' && p.actual !== undefined
-  const ordered = [...problems.filter(wrong), ...problems.filter((p) => !wrong(p))]
-  const more = ordered.slice(SHOWN)
+  const open = chosen(problems)
+  const more = problems.filter((problem) => !open.includes(problem))
   const seen = page.links.map((link) => `<a href="${escape(link.url)}">${escape(link.text)}</a>`)
   return `<section aria-labelledby="${page.id}">
 <h2 id="${page.id}">${escape(page.title)}</h2>
 ${strip(page)}
 <div class="evidence">
 ${pictures(name, result)}
-<div class="told"><ul>${ordered.slice(0, SHOWN).map(told).join('')}</ul>${
+<div class="told"><ul>${open.map(told).join('')}</ul>${
     more.length ? `<details><summary>and ${more.length} more</summary><ul>${more.map(told).join('')}</ul></details>` : ''}</div>
 </div>
 <p class="about">This page ${prose(sentence(page.does))} To survive it: ${prose(page.survive)}${

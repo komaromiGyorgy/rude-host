@@ -25,6 +25,7 @@ export interface Part {
   flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
   moving?: boolean // never held still, so its box and text are not compared
   off?: boolean // outside the window
+  below?: boolean // scrolls with the page, and is not in the window without scrolling
   surface?: Box // the painted box of the embed that the part sits on, for the screenshots
 }
 
@@ -45,7 +46,7 @@ export interface Shot {
   moment: string
   polite: string // data URL
   rude: string // data URL, same size of crop
-  crop: Box // the part of the window in `polite`
+  crop: Box // the part of the window in `polite`: around the embed, or all of it when the embed went elsewhere
   rudeCrop: Box // the same as `crop`, unless the embed scrolls with the page and was pushed elsewhere
 }
 
