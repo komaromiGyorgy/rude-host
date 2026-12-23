@@ -4,7 +4,11 @@ rude-host puts your embed on 14 pages that misbehave, compares each with a norma
 
 It also catches what an AI gets wrong. A feedback widget that Claude Haiku 5.5 wrote broke on 6 of the 14 pages. With this tool's output, Haiku repaired all six, in three tries out of three. Without it, its repairs still broke on 3 to 5 pages. [How this was measured, and what it does not show](#give-it-to-your-coding-agent).
 
-The widget in [examples/feedback/half.js](examples/feedback/half.js) uses a closed shadow root and px units, and works on a normal page. This is part of what a run on it prints, with eight of the ten broken pages left out:
+The widget in [examples/feedback/half.js](examples/feedback/half.js) uses a closed shadow root and px units, and works on a normal page. This is the top of the report that `--html` writes about it, with a picture of both pages for each one that broke it:
+
+![The top of the HTML report for half.js: "half.js breaks on 10 of 14 pages". Under it the page Loud body, with the same feedback panel twice. On a normal page it looks as designed. On this page its texts are spaced, centred capitals and the panel is taller.](docs/report.png)
+
+In the terminal the same run looks like this. Eight of the ten broken pages are left out here:
 
 ```
 $ rude-host examples/feedback/half.js --check examples/feedback/feedback.check.js
@@ -30,10 +34,6 @@ Page shortcuts (shortcuts)
 
 Fine on: Tiny rem, Important reset, Pasted twice, Tag in the head.
 ```
-
-With `--html` the same run becomes one file with a picture of the embed on the normal page and on each page that broke it. This is the top of that file.
-
-![The top of the HTML report for half.js: "half.js breaks on 10 of 14 pages". Under it the page Loud body, with the same feedback panel twice. On a normal page it looks as designed. On this page its texts are spaced, centred capitals and the panel is taller.](docs/report.png)
 
 ## Install and use
 
