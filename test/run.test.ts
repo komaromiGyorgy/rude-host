@@ -52,8 +52,18 @@ test('an embed that throws on the normal page rejects with PoliteError', async (
 })
 
 test('an embed that shows nothing, now or until the user scrolls, is told so once', async () => {
-  assert.equal(await politely('nothing.js'), 'nothing.js shows nothing on a normal page.')
-  assert.equal(await politely('lazy.js'), 'lazy.js shows nothing on a normal page.')
+  const hint = 'If it hides from automated browsers, turn that off for the test.'
+  assert.equal(await politely('nothing.js'), `nothing.js shows nothing on a normal page. ${hint}`)
+  assert.equal(await politely('lazy.js'), `lazy.js shows nothing on a normal page. ${hint}`)
+})
+
+test('an embed that nobody can see on the normal page is not fine', async () => {
+  const away = folder(placed("'left:-124px;top:-64px'", 'away.js'))
+  await assert.rejects(run(join(away, 'away.js')), (error: Error) => {
+    assert.ok(error instanceof PoliteError)
+    assert.equal(error.message, 'away.js shows nothing inside the window of a normal page: button "Chat" lies outside it.')
+    return true
+  })
 })
 
 test('an unknown page id names the known ones', async () => {
@@ -299,4 +309,92 @@ test('a refused style that changes nothing on the screen is not a problem', asyn
     document.adoptedStyleSheets = [sheet];`
   assert.deepEqual(await seen(tries + ';' + adopts, 'strict-csp'), [])
   assert.deepEqual(await seen(tries, 'strict-csp'), ['the security policy refused an inline style'])
+})
+
+test('an embed that speaks the language of the page is not broken by a page that only runs from right to left', async () => {
+  const dir = folder(placed(`'${home}'`, 'polyglot.js', "' + (document.documentElement.lang === 'ar' ? 'Marhaba' : 'Hello') + '"))
+  assert.deepEqual((await run(join(dir, 'polyglot.js'), { only: ['rtl'] })).results[0]!.problems, [])
+})
+
+test('a strict page gives the pasted tags its nonce, as such a site has to, and still refuses the rest', async () => {
+  const pasted = (inner: string) => `<style>.x { position: fixed; left: 1100px; top: 600px }</style>
+<script>
+  const b = document.createElement('button')
+  b.className = 'x'
+  b.textContent = 'Chat <script>'.slice(0, 4)
+  document.body.append(b)
+  ${inner}
+</script>`
+  const dir = folder({ 'fine.html': pasted(''), 'styled.html': pasted("b.setAttribute('style', 'color:red')") })
+  const messages = async (name: string) => (await run(join(dir, name), { only: ['strict-csp'] })).results[0]!.problems.map((p) => p.message)
+  assert.deepEqual(await messages('fine.html'), [])
+  assert.equal((await messages('styled.html'))[0], 'the security policy refused an inline style')
+})
+
+test('a strict page allows the addresses that customers are told to allow', async () => {
+  const dir = folder({ 'framed.js': `addEventListener('DOMContentLoaded', () => {
+    const frame = document.createElement('iframe')
+    frame.style.cssText = 'position:fixed;right:24px;bottom:24px;border:0'
+    frame.src = 'https://frames.example.test/inner'
+    document.body.append(frame)
+  })` })
+  const routes = { 'https://frames.example.test/inner': { body: 'Chat' } }
+  const problems = async (allow?: string[]) => (
+    await run(join(dir, 'framed.js'), { only: ['strict-csp'], check: { routes, allow } })
+  ).results[0]!.problems.map((p) => p.message)
+  assert.equal((await problems())[0], 'the security policy refused a frame from https://frames.example.test/')
+  assert.deepEqual(await problems(['https://frames.example.test']), [])
+})
+
+test('what already differs between two normal pages is not held against a rude one', async () => {
+  const dir = folder({ 'changing.js': `addEventListener('DOMContentLoaded', () => {
+    const any = () => Math.random().toString(36).replace(/[^a-z]/g, '')
+    const add = (text, style) => {
+      const p = document.createElement('p')
+      p.textContent = text
+      p.style.cssText = 'position:fixed;left:900px;margin:0;width:300px;' + style
+      document.body.append(p)
+    }
+    add('Hello ' + any(), 'top:100px')
+    add('Same words', 'top:200px;font-size:1rem;color:rgb(' + Math.floor(Math.random() * 200) + ',0,0)')
+    add('Steady', 'top:300px')
+  })` })
+  const report = await run(join(dir, 'changing.js'), { only: ['tiny-rem', 'dark'] })
+  const [tiny, dark] = report.results.map((r) => r.problems.map((p) => p.message))
+  assert.ok(tiny!.every((message) => !/Hello|color/.test(message)), tiny!.join('\n'))
+  assert.ok(tiny!.some((message) => /Same words.*font-size 16px → 10px/.test(message)), 'the rest of the part is still compared')
+  // The page gives its light colour to the two parts that have none of their own.
+  assert.deepEqual(dark, ['2 parts changed: color rgb(0, 0, 0) → rgb(238, 238, 238)'])
+  assert.deepEqual(report.unsteady.map((name) => name.replace(/Hello .*"/, 'Hello"')).sort(), ['p "Hello"', 'p "Same words"'])
+})
+
+test('a part that is only sometimes there is neither missing nor extra', async () => {
+  const dir = folder({ 'sometimes.js': `addEventListener('DOMContentLoaded', () => {
+    const add = (text, left) => {
+      const b = document.createElement('button')
+      b.textContent = text
+      b.style.cssText = 'position:fixed;top:600px;left:' + left + 'px'
+      document.body.append(b)
+    }
+    add('Always', 1100)
+  })` })
+  // The first normal page is odd, the second is not, and neither is the rude one; then the other way round.
+  for (const first of [true, false]) {
+    let visits = 0
+    const report = await run(join(dir, 'sometimes.js'), {
+      only: ['tiny-rem'],
+      check: { default: async ({ page, same }) => {
+        visits += 1
+        if ((visits === 1) === first) await page.evaluate(() => {
+          const b = document.createElement('button')
+          b.textContent = 'Offer'
+          b.style.cssText = 'position:fixed;top:600px;left:900px'
+          document.body.append(b)
+        })
+        await same('later')
+      } },
+    })
+    assert.deepEqual(report.results[0]!.problems.map((p) => p.message), [], `odd first: ${first}`)
+    assert.deepEqual(report.unsteady, ['button "Offer"'])
+  }
 })

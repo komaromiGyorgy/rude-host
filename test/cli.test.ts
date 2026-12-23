@@ -1,6 +1,7 @@
 // The real command, run as a process.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 import { join } from 'node:path'
 import { folder, root } from './fixtures.ts'
@@ -89,10 +90,32 @@ test('--list names every page, what it does and where it was seen', async () => 
   assert.doesNotMatch(out, /\u001b/)
 })
 
+test('--rules prints one line per page, ready to paste into a prompt', async () => {
+  const { code, out } = await command('--rules')
+  assert.equal(code, 0)
+  const [first, empty, ...lines] = out.trimEnd().split('\n')
+  assert.equal(first, 'This script gets pasted into websites that we do not control. It has to survive these 14 pages:')
+  assert.equal(empty, '')
+  assert.equal(lines.length, pages.length)
+  assert.equal(lines[0], '1. A page that makes 1rem 10 px instead of 16. Use px inside the embed. A shadow root does not protect you from rem.')
+  pages.forEach((page, i) => assert.ok(lines[i]!.startsWith(`${i + 1}. A page that `) && lines[i]!.endsWith(page.survive), page.id))
+})
+
+test('the rules are word for word the ones that were tested on a model', async () => {
+  const { out } = await command('--rules')
+  const prompts = await readFile(join(root, 'examples/ai/repair/PROMPTS.md'), 'utf8')
+  assert.ok(prompts.includes(out.trimEnd().split('\n').map((line) => `> ${line}`.trimEnd()).join('\n')))
+})
+
+test('what was not compared is said', () => {
+  const report: Report = { embed: 'x.js', browser: 'b', date: 'd', manners: [], unsteady: ['p "Hello"', 'img'], results: [] }
+  assert.match(text(report), /\nNot compared, because two normal pages already differ there: p "Hello", img\.\n/)
+})
+
 test('a page shows at most three problems, and always the check', () => {
   const problem = (message: string, kind = 'missing' as const) => ({ kind, moment: 'start', message })
   const report: Report = {
-    embed: 'x.js', browser: 'b', date: 'd', manners: ['It leaves 2 new globals on window: a, b.'],
+    embed: 'x.js', browser: 'b', date: 'd', manners: ['It leaves 2 new globals on window: a, b.'], unsteady: [],
     results: [{
       page: pages[0]!, ok: false, shots: [],
       problems: [...['one', 'two', 'three', 'four', 'five'].map((m) => problem(m)),

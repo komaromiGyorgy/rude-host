@@ -25,6 +25,7 @@ export interface Part {
   words?: Box // round the part's own text, in the window
   flow?: { x: number; y: number } // set for parts that scroll with the page: offset inside the embed
   moving?: boolean // never held still, so its box and text are not compared
+  hidden?: boolean // there for screen readers only, so nobody sees how it looks
   off?: boolean // outside the window
   below?: boolean // scrolls with the page, and is not in the window without scrolling
   surface?: Box // the painted box of the embed that the part sits on, for the screenshots
@@ -59,6 +60,7 @@ export interface Report {
   date: string
   results: PageResult[]
   manners: string[]
+  unsteady: string[] // parts that differ between two visits to the normal page
 }
 
 export interface CheckModule {
@@ -68,6 +70,7 @@ export interface CheckModule {
     sent: (urlPart: string) => Promise<Sent[]>
   }) => Promise<void>
   routes?: Record<string, { status?: number; json?: unknown; body?: string }> // key: URL or start of a URL
+  allow?: string[] // addresses that customers are told to allow in their security policy
   timeout?: number // per action, default 2500 ms
 }
 

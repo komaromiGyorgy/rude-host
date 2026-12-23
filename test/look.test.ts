@@ -173,6 +173,46 @@ test('a direction that moves the question mark, or the place where typing starts
   ])
 })
 
+const share = (style = '', fill = '#fff', label = 'width:1px;height:1px;overflow:hidden;clip-path:inset(50%)') => `
+  <a href="#" style="position:fixed;left:0;top:0;width:32px;height:32px;${style}">
+    <svg width="32" height="32"><rect width="32" height="32" fill="${fill}"/></svg>
+    <span style="position:absolute;left:0;top:0;${label}">Share</span></a>`
+
+test('how a label looks that nobody can see is not compared, but it has to be there', async () => {
+  const loud = 'color:rgb(200, 0, 0);font-size:22px;text-transform:uppercase'
+  assert.deepEqual(await messages(share(), share(loud)), [])
+  assert.deepEqual(await messages(share(), share('', '#fff', 'display:none')), ['span "Share" is not there'])
+  // The same words, for everybody to see.
+  assert.deepEqual(await messages(share('', '#fff', ''), share('color:rgb(200, 0, 0)', '#fff', '')), [
+    'span "Share" changed: color rgb(0, 0, 238) → rgb(200, 0, 0)',
+  ])
+})
+
+test('the colour of a drawing is compared where it shows', async () => {
+  assert.deepEqual(await messages(share('color:rgb(1, 1, 1)', 'currentColor'), share('color:rgb(200, 0, 0)', 'currentColor')), [
+    'svg changed: color rgb(1, 1, 1) → rgb(200, 0, 0)',
+  ])
+})
+
+test('a page may put an embed that scrolls with it somewhere else, as a whole', async () => {
+  const box = (align: string, inner = '') => `<div style="text-align:${align}"><div style="display:inline-block;width:200px;text-align:left;${inner}">
+    <b>Success!</b> <a href="#">Help</a></div></div>`
+  assert.deepEqual(await messages(box('left'), box('center')), [])
+  // But not take it apart.
+  const turned = 'display:inline-flex;flex-direction:row-reverse'
+  assert.equal((await messages(box('left', 'display:inline-flex'), box('center', turned))).length, 2)
+})
+
+test('a look waits for the parts it expects by name, not only for as many', async () => {
+  const slow = `<div style="position:fixed;left:0;top:0"><b>Verifying...</b></div>
+    <script data-host>setTimeout(() => { document.querySelector('b').textContent = 'Success!' }, 700)</script>`
+  await page.setContent(`<body data-host>${slow}</body>`)
+  const done = [{ name: 'b "Success!"', css: {}, box: { x: 0, y: 0, width: 9, height: 9 } }]
+  assert.deepEqual((await look(page, { expect: done, patience: 3000 })).map((p) => p.name), ['b "Success!"'])
+  // It gives up when its patience is over.
+  assert.deepEqual((await look(page, { expect: [{ ...done[0]!, name: 'b "Never"' }], patience: 300 })).length, 1)
+})
+
 test('a line names at most four changes, and where the part went comes first', async () => {
   const styles = 'color:rgb(1, 1, 1);font-size:20px;letter-spacing:1px;font-weight:700;opacity:.5;width:200px;left:10px'
   assert.deepEqual(await messages(button('font-size:16px'), button(styles)), [

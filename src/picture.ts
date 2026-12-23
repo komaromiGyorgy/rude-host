@@ -8,6 +8,7 @@ export const WINDOW: Box = { x: 0, y: 0, width: 1280, height: 720 }
 
 export interface Baseline {
   look: Look; crop: Box
+  sometimes: Look // parts that were there on only one of two visits
   full: boolean // the embed is longer than the window: `image` is the crop, not the window
   image: string
   took: number // ms the normal page needed to show this

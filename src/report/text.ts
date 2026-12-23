@@ -30,6 +30,21 @@ export function chosen(problems: Problem[]): Problem[] {
 
 export const sentence = (does: string) => does[0]!.toLowerCase() + does.slice(1)
 
+/** What the comparison left out, and why. */
+export const unsteady = ({ unsteady: names }: Report): string => (
+  `Not compared, because two normal pages already differ there: ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` and ${names.length - 6} more` : ''}.`
+)
+
+/** The pages as a text for a prompt: what each does, and how to survive it. */
+export function rules(): string {
+  return [
+    `This script gets pasted into websites that we do not control. It has to survive these ${pages.length} pages:`,
+    '',
+    ...pages.map((page, i) => `${i + 1}. A page that ${sentence(page.does)} ${page.survive}`),
+    '',
+  ].join('\n')
+}
+
 function broken({ page, problems }: PageResult, paint: Paint): string[] {
   const shown = chosen(problems)
   const rest = problems.length - shown.length
@@ -51,6 +66,7 @@ export function text(report: Report, colour = false): string {
   if (report.manners.length) {
     lines.push('It also changes the page around it:', ...report.manners.map((manner) => `  ${manner}`), '')
   }
+  if (report.unsteady.length) lines.push(unsteady(report), '')
   if (fine.length) lines.push(`Fine on: ${fine.join(', ')}.`, '')
   return lines.join('\n').replace(/\n+$/, '\n')
 }

@@ -1,5 +1,5 @@
 import type { Box, PageResult, Problem, Report, RudePage, Shot } from '../types.ts'
-import { chosen, headline, line, sentence } from './text.ts'
+import { chosen, headline, line, sentence, unsteady } from './text.ts'
 
 const escape = (value: string) => value
   .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;')
@@ -216,7 +216,7 @@ export function html(report: Report): string {
 </head>
 <body>
 <header><h1>${escape(title)}</h1><p class="small">${escape(report.embed)}, ${escape(report.browser)}, ${escape(report.date)}</p></header>
-${manners}<main>
+${manners}${report.unsteady.length ? `<div><p>${escape(unsteady(report))}</p></div>\n` : ''}<main>
 ${bands.join('\n')}
 </main>
 ${fine.length ? `<p>Fine on: ${escape(fine.join(', '))}.</p>\n` : ''}</body>

@@ -66,7 +66,7 @@ test('a failed text check strikes out the lost letters', async () => {
 
 test('letters that should not be there are marked in the second text', () => {
   const out = html({
-    embed: 'x.js', browser: 'b', date: 'd', manners: [],
+    embed: 'x.js', browser: 'b', date: 'd', manners: [], unsteady: [],
     results: [{
       page: pages[5]!, ok: false, shots: [],
       problems: [{ kind: 'check', moment: 'start', message: 'm', expected: '["a"]', actual: '"[\\"a\\"]"' }],
@@ -111,7 +111,7 @@ test('nothing scrolls sideways, on a phone or on a desktop', async () => {
 test('what the embed or the check says is text, not markup', async () => {
   const nasty = '<img src=https://evil.test/x onerror=alert(1)>"\'&'
   const out = html({
-    embed: nasty, browser: 'b', date: 'd', manners: [nasty],
+    embed: nasty, browser: 'b', date: 'd', manners: [nasty], unsteady: [nasty],
     results: [{
       page: pages[1]!, ok: false, shots: [],
       problems: [{ kind: 'check', moment: nasty, message: nasty, expected: nasty, actual: nasty }],
@@ -128,7 +128,7 @@ test('the picture is of the moment with most to see, and the ring is on somethin
   })
   const box = (x: number) => ({ x, y: 100, width: 20, height: 20 })
   const report = (start: string): Report => ({
-    embed: 'x.js', browser: 'b', date: 'd', manners: [],
+    embed: 'x.js', browser: 'b', date: 'd', manners: [], unsteady: [],
     results: [{
       page: pages[11]!, ok: false, shots: [shot('start'), shot('panel')],
       problems: [
@@ -192,7 +192,7 @@ test('at most three problems are open, and the check is one of them', async () =
   const problem = (message: string) => ({ kind: 'missing' as const, moment: 'start', message })
   const tab = await browser.newPage()
   await tab.setContent(html({
-    embed: 'x.js', browser: 'b', date: 'd', manners: [],
+    embed: 'x.js', browser: 'b', date: 'd', manners: [], unsteady: [],
     results: [{
       page: pages[0]!, ok: false, shots: [],
       problems: [...['one', 'two', 'three', 'four'].map(problem), { kind: 'check', moment: 'panel', message: 'could not use: x' }],

@@ -3,8 +3,9 @@ import { basename } from 'node:path'
 import type { Browser, Page } from 'playwright-core'
 import { checkProblem, follow, loadCheck, visit } from './check.ts'
 import type { Check } from './check.ts'
-import { differ, look } from './look.ts'
-import { mannersOf } from './manners.ts'
+import { agreed, differ, look } from './look.ts'
+import { around, mannersOf } from './manners.ts'
+import type { Surroundings } from './manners.ts'
 import { launch, resolveEmbed, Stuck } from './open.ts'
 import type { Embed, Guest } from './open.ts'
 import { pages, polite } from './pages/index.ts'
@@ -37,7 +38,8 @@ export async function run(arg: string, options: RunOptions = {}): Promise<Report
   const browser = await launch()
   try {
     const baselines = await normal(browser, embed, check)
-    const manners = await mannersOf(browser, embed, check)
+    const { surroundings, unsteady } = await again(browser, embed, check, baselines)
+    const manners = await mannersOf(browser, embed, check, surroundings)
     const results = new Array<PageResult>(chosen.length)
     let next = 0
     const worker = async () => {
@@ -53,6 +55,7 @@ export async function run(arg: string, options: RunOptions = {}): Promise<Report
       date: new Date().toLocaleDateString('sv-SE'),
       results,
       manners,
+      unsteady,
     }
   } finally {
     await browser.close()
@@ -77,12 +80,15 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Nor
       const parts = await look(guest.page, { atLeast: name === 'start' ? 1 : 0 })
       const took = Date.now() - started
       const { crop, full } = cropOf(parts, WINDOW)
-      if (name === 'start' && !parts.length) throw new Nothing()
-      baselines.set(name, { look: parts, crop, full, took, image: await picture(guest.page, full ? crop : WINDOW, full) })
+      if (name === 'start' && !parts.length) throw new Nothing('on a normal page. If it hides from automated browsers, turn that off for the test.')
+      if (name === 'start' && parts.every((part) => part.off)) {
+        throw new Nothing(`inside the window of a normal page: ${parts[0]!.name} lies outside it.`)
+      }
+      baselines.set(name, { look: parts, sometimes: [], crop, full, took, image: await picture(guest.page, full ? crop : WINDOW, full) })
     }))
     const failed = `${embed.name} already fails on a normal page: `
     if (guest.errors.length) throw new PoliteError(failed + tellError(guest.errors[0]!))
-    if (error instanceof Nothing) throw new PoliteError(`${embed.name} shows nothing on a normal page.`)
+    if (error instanceof Nothing) throw new PoliteError(`${embed.name} shows nothing ${error.message}`)
     if (error !== undefined) {
       const { message } = checkProblem(error, moment, check)
       const where = check.file ? basename(check.file) : 'the check'
@@ -98,6 +104,31 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Nor
 }
 
 class Nothing extends Error {}
+
+/** Visits the normal page once more. What differs from the first time is taken out of the baselines. */
+async function again(browser: Browser, embed: Embed, check: Check, normal: Normal): Promise<{ surroundings: Surroundings; unsteady: string[] }> {
+  const guest = await visit(browser, embed, polite, check)
+  const unsteady = new Set<string>()
+  let surroundings: Surroundings | undefined
+  try {
+    // A check that passes only now and then is left to the rude pages: they try it twice when it ran out of time.
+    await deadline(follow(guest, check, async (name) => {
+      const baseline = normal.moments.get(name)
+      if (!baseline) return
+      const parts = await look(guest.page, { expect: baseline.look, patience: baseline.took + 1500 })
+      const both = agreed(baseline.look, parts)
+      for (const part of both.unsteady) unsteady.add(part)
+      normal.moments.set(name, { ...baseline, look: both.look, sometimes: both.sometimes })
+      surroundings ??= await around(guest.page)
+    }))
+    return { surroundings: surroundings ?? await around(guest.page), unsteady: [...unsteady] }
+  } catch (error) {
+    if (error instanceof Stuck) throw new PoliteError(`${embed.name}: ${error.message.replace('the page', 'the normal page')}.`)
+    throw error
+  } finally {
+    await guest.close()
+  }
+}
 
 /** Ran out of time although nothing was missing. That can also be a busy machine. */
 const doubtful = ({ problems }: PageResult) =>
@@ -126,8 +157,8 @@ async function once(
       const baseline = baselines.get(name)
       if (!baseline) throw new Error(`the normal page never reached same('${name}')`)
       // A rude page gets the time the normal page needed, and some more.
-      const parts = await look(open.page, { atLeast: baseline.look.length, patience: baseline.took + 1500 })
-      seen.push(...differ(baseline.look, parts, name))
+      const parts = await look(open.page, { expect: baseline.look, patience: baseline.took + 1500 })
+      seen.push(...differ(baseline.look, parts, name, baseline.sometimes))
       const { crop, rudeCrop, full } = views(baseline, parts)
       const image = await picture(open.page, full ? rudeCrop : WINDOW, full)
       if (!full) seen.push(...await unseen(normal.desk, baseline, parts, image, name))

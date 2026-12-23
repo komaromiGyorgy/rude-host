@@ -1,12 +1,12 @@
 // Whether the embed leaves the page around it alone.
-import type { Browser } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
 import { visit } from './check.ts'
 import type { Check } from './check.ts'
 import { look } from './look.ts'
 import type { Embed } from './open.ts'
 import { polite } from './pages/index.ts'
 
-interface Surroundings { globals: string[]; host: { name: string; values: Record<string, string> }[] }
+export interface Surroundings { globals: string[]; host: { name: string; values: Record<string, string> }[] }
 
 // Runs in the page: the host's own elements, and the names on window.
 function surroundings(): Surroundings {
@@ -44,18 +44,19 @@ function surroundings(): Surroundings {
 const some = (items: string[], most: number) =>
   items.slice(0, most).join(', ') + (items.length > most ? ` and ${items.length - most} more` : '')
 
-export async function mannersOf(browser: Browser, embed: Embed, check: Check): Promise<string[]> {
-  const around = async (snippet: string) => {
-    const guest = await visit(browser, { ...embed, snippet }, polite, check)
-    try {
-      await look(guest.page, { atLeast: snippet ? 1 : 0 })
-      return await guest.page.evaluate(surroundings)
-    } finally {
-      await guest.close()
-    }
+/** What the page around the embed is like right now. */
+export const around = (page: Page): Promise<Surroundings> => page.evaluate(surroundings)
+
+/** Compares the page around the embed with the same page without it. */
+export async function mannersOf(browser: Browser, embed: Embed, check: Check, with_: Surroundings): Promise<string[]> {
+  const guest = await visit(browser, { ...embed, snippet: '' }, polite, check)
+  let without: Surroundings
+  try {
+    await look(guest.page)
+    without = await around(guest.page)
+  } finally {
+    await guest.close()
   }
-  const without = await around('')
-  const with_ = await around(embed.snippet)
   const lines: string[] = []
 
   const globals = with_.globals.filter((name) => !without.globals.includes(name) && !/^\d+$/.test(name))

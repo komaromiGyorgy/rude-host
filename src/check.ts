@@ -24,6 +24,9 @@ export async function loadCheck(check: string | CheckModule | undefined): Promis
   if (module.default !== undefined && typeof module.default !== 'function') {
     throw new Error(`${basename(file)}: the default export is not a function`)
   }
+  if (module.allow !== undefined && !(Array.isArray(module.allow) && module.allow.every((one) => /^[^\s;,]+$/.test(one)))) {
+    throw new Error(`${basename(file)}: allow is not a list of addresses, such as ['https://cdn.example.test']`)
+  }
   return { module, file }
 }
 
@@ -95,7 +98,7 @@ export function checkProblem(error: unknown, moment: string, check: Check): Prob
 
 /** Opens a page with the answers and the time limit that the check file asks for. */
 export const visit = (browser: Browser, embed: Embed, page: RudePage, check: Check, swapAfter?: number) =>
-  open(browser, embed, page, { routes: check.module.routes, timeout: check.module.timeout, swapAfter })
+  open(browser, embed, page, { routes: check.module.routes, allow: check.module.allow, timeout: check.module.timeout, swapAfter })
 
 /** Runs the check on an open page. Returns what it threw, if anything, and the last moment it named. */
 export async function follow(guest: Guest, check: Check, same: (moment: string) => Promise<void>) {

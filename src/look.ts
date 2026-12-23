@@ -11,6 +11,7 @@ interface Found {
   letters: number[]
   words: Box | null
   anchored: boolean
+  hidden: boolean
   outer: Box // the embed's outermost element around the part
   surface: Box | null // the outermost element of the embed around the part that paints a box
 }
@@ -85,10 +86,32 @@ function collect(styles: string[]): Found[] {
     return { letters: places, words: places.length ? { x: left, y: top, width: right - left, height: bottom - top } : null }
   }
 
+  // The usual ways to keep a text for screen readers only.
+  function hides(style: CSSStyleDeclaration, rect: DOMRect): boolean {
+    if ((rect.width <= 1 || rect.height <= 1) && style.overflow !== 'visible') return true
+    if (/^(inset\((50|100)%|circle\(0|polygon\((0px 0px(, |\))){3,})/.test(style.clipPath)) return true
+    const sides = /^rect\((.+)\)$/.exec(style.clip)
+    if (!sides || !/^(absolute|fixed)$/.test(style.position)) return false
+    const [top, right, bottom, left] = sides[1]!.split(/,? /).map(parseFloat) as [number, number, number, number]
+    return right - left <= 1 || bottom - top <= 1
+  }
+
+  // What colours a drawing is painted in. Its `color` alone may show nowhere.
+  function coloursOf(svg: any): string {
+    const shapes = svg.querySelectorAll('path, rect, circle, ellipse, polygon, polyline, line, text, use')
+    let colours = ''
+    for (let i = 0; i < shapes.length && i < 20; i++) {
+      const { fill, stroke } = getComputedStyle(shapes[i])
+      const colour = fill === 'none' ? stroke : fill
+      if (colours.indexOf(colour) === -1) colours += (colours ? ' and ' : '') + colour
+    }
+    return colours
+  }
+
   const paints = (style: CSSStyleDeclaration) => style.boxShadow !== 'none' || parseFloat(style.borderTopWidth) > 0 ||
     !/^(transparent|rgba\(.*, 0\))$/.test(style.backgroundColor)
 
-  function walk(element: any, anchored: boolean, outer: Box | null, surface: Box | null) {
+  function walk(element: any, anchored: boolean, outer: Box | null, surface: Box | null, unseen: boolean) {
     const tag = element.localName
     if (skip.indexOf(' ' + tag + ' ') !== -1) return
     const style = getComputedStyle(element)
@@ -101,6 +124,7 @@ function collect(styles: string[]): Found[] {
     const box = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
     const inside = outer || (isHost ? null : box)
     const painted = surface || (!isHost && rect.width > 0 && rect.height > 0 && paints(style) ? box : null)
+    const hidden = unseen || (!isHost && hides(style, rect))
 
     const shown = !isHost && rect.width > 0 && rect.height > 0 && element.checkVisibility({
       checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true,
@@ -117,25 +141,26 @@ function collect(styles: string[]): Found[] {
       const control = controlRoles.indexOf(' ' + role + ' ') !== -1 || tag === 'input' || tag === 'img' ||
         tag === 'svg' || tag === 'video' || tag === 'canvas' || element.isContentEditable
       if (ownText || control) {
-        const textual = ownText || role === 'button' || role === 'textbox' || role === 'combobox' ||
-          role === 'spinbutton' || role === 'link'
-        const names = textual ? styles : tag === 'svg' ? ['color', 'opacity'] : ['opacity']
+        // Text styles count where there is text. A button whose words are in an element of their own has none.
+        const textual = ownText || tag === 'input' || tag === 'textarea' || tag === 'select'
+        const names = hidden ? [] : textual ? styles : tag === 'svg' ? ['opacity'] : ['background-color', 'opacity']
         const css: Record<string, string> = {}
+        if (tag === 'svg' && !hidden) css['color'] = coloursOf(element)
         for (let i = 0; i < names.length; i++) css[names[i]!] = style.getPropertyValue(names[i]!)
-        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, ...lettersOf(element, rect), anchored: held, outer: inside!, surface: painted })
+        found.push({ role, text: nameOf(element, role, ownText).slice(0, 40).trim(), box, css, ...lettersOf(element, rect), anchored: held, hidden, outer: inside!, surface: painted })
       }
     }
 
     if (tag === 'svg') return
     if (element.shadowRoot) {
       const children = element.shadowRoot.children
-      for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted)
+      for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted, hidden)
     }
     const children = element.children
-    for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted)
+    for (let i = 0; i < children.length; i++) walk(children[i], held, inside, painted, hidden)
   }
 
-  walk(document.documentElement, false, null, null)
+  walk(document.documentElement, false, null, null, false)
   return found
 }
 
@@ -218,6 +243,7 @@ async function sample(page: Page): Promise<Look> {
     const off = sideways || (part.anchored && outside)
     const result: Part = { name: number === 1 ? base : `${base} (${number})`, box, css: part.css, letters: part.letters }
     if (!part.anchored) result.flow = { x: Math.round(part.box.x - part.outer.x), y: Math.round(part.box.y - part.outer.y) }
+    if (part.hidden) return { ...result, hidden: true }
     if (part.words) result.words = round(part.words)
     if (off) result.off = true
     else if (outside) result.below = true
@@ -240,12 +266,17 @@ function steadied(previous: Look, current: Look): Look {
 
 export interface LookOptions {
   atLeast?: number // keep waiting while there are fewer parts than this
+  expect?: Look // keep waiting until these are there, by name
   patience?: number // for how long, in ms
 }
 
 /** What the embed shows, once two samples 100 ms apart are equal. Gives up on stillness after 3 s. */
 export async function look(page: Page, options: LookOptions = {}): Promise<Look> {
-  const { atLeast = 0, patience = 3000 } = options
+  const { atLeast = 0, expect = [], patience = 3000 } = options
+  const complete = (parts: Look) => {
+    const names = new Set(parts.map((part) => withoutDigits(part.name)))
+    return parts.length >= atLeast && expect.every((part) => part.moving || names.has(withoutDigits(part.name)))
+  }
   const started = Date.now()
   let previous = await sample(page)
   for (;;) {
@@ -253,8 +284,9 @@ export async function look(page: Page, options: LookOptions = {}): Promise<Look>
     const current = await sample(page)
     const still = JSON.stringify(current) === JSON.stringify(previous)
     const waited = Date.now() - started
-    if (still && (current.length >= atLeast || waited >= patience)) return current
-    if (waited >= (current.length < atLeast ? Math.max(3000, patience) : 3000)) {
+    const enough = complete(current)
+    if (still && (enough || waited >= patience)) return current
+    if (waited >= (enough ? 3000 : Math.max(3000, patience))) {
       if (still) return current
       return steadied(previous, current)
     }
@@ -286,6 +318,25 @@ export function pair(polite: Look, rude: Look): { pairs: [Part, Part, boolean][]
   // The same thing with other words in it.
   match((a, b) => role(a.name) === role(b.name) && near(a.flow ?? a.box, b.flow ?? b.box), true)
   return { pairs, missing, extra }
+}
+
+/** What two visits to the normal page agree on. What differs there says nothing about a rude page, so it is forgotten. */
+export function agreed(first: Look, second: Look): { look: Look; unsteady: string[]; sometimes: Look } {
+  const { pairs, missing, extra } = pair(first, second)
+  const others = new Map(pairs.map(([part, other, renamed]) => [part, { other, renamed }]))
+  const unsteady = [...missing, ...extra].map((part) => part.name)
+  const look = first.flatMap((part) => {
+    const found = others.get(part)
+    if (!found) return []
+    const { other, renamed } = found
+    const css = Object.fromEntries(Object.entries(part.css).filter(([name, value]) => other.css[name] === value))
+    const sameSize = near({ x: part.box.width, y: part.box.height }, { x: other.box.width, y: other.box.height })
+    const moving = renamed || other.moving || !sameSize || !near(part.flow ?? part.box, other.flow ?? other.box)
+    if (!moving && Object.keys(css).length === Object.keys(part.css).length) return [part]
+    unsteady.push(part.name)
+    return [{ ...part, css, ...moving ? { moving: true } : {} }]
+  })
+  return { look, unsteady, sometimes: [...missing, ...extra] }
 }
 
 function shifted(dx: number, dy: number): string | undefined {
@@ -328,8 +379,9 @@ function around(parts: Part[]): Box {
   }
 }
 
-export function differ(polite: Look, rude: Look, moment: string): Problem[] {
-  const { pairs, missing, extra } = pair(polite, rude)
+export function differ(polite: Look, rude: Look, moment: string, sometimes: Look = []): Problem[] {
+  const { pairs, missing, extra: more } = pair(polite, rude)
+  const extra = pair(sometimes, more).extra
   const gone: Problem[] = missing.map((part) => (
     { kind: 'missing', moment, message: `${part.name} is not there`, polite: part.box }
   ))
@@ -339,7 +391,13 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
 
   const off: Problem[] = []
   const changes: { part: Part; other: Part; style: string[]; place: string[]; dx: number; dy: number }[] = []
-  for (const [part, other, renamed] of pairs) {
+  // The page has put the whole embed somewhere else, which is its right for one that scrolls with it.
+  const seen = pairs.filter(([part, other]) => !part.hidden && !other.hidden)
+  const [lead] = seen.map(([part, other]) => part.flow && other.flow && { x: other.flow.x - part.flow.x, y: other.flow.y - part.flow.y })
+  const elsewhere = lead && !missing.length && !extra.length && seen.every(([part, other]) => (
+    part.flow && other.flow && Math.abs(other.flow.x - part.flow.x - lead.x) <= 1 && Math.abs(other.flow.y - part.flow.y - lead.y) <= 1
+  )) ? lead : { x: 0, y: 0 }
+  for (const [part, other, renamed] of seen) {
     const style: string[] = []
     const place: string[] = []
     let [dx, dy] = [0, 0]
@@ -352,7 +410,9 @@ export function differ(polite: Look, rude: Look, moment: string): Problem[] {
     if (!part.off && (other.off || (other.below && !part.flow))) {
       off.push({ kind: 'changed', moment, message: `${part.name} is off the screen`, polite: part.box, rude: other.box })
     } else if (!moving) {
-      const [a, b] = part.flow && other.flow ? [part.flow, other.flow] : [part.box, other.box]
+      const [a, b] = part.flow && other.flow
+        ? [part.flow, { x: other.flow.x - elsewhere.x, y: other.flow.y - elsewhere.y }]
+        : [part.box, other.box]
       const sizes = [['x', a.x, b.x], ['y', a.y, b.y], ['width', part.box.width, other.box.width], ['height', part.box.height, other.box.height]] as const
       for (const [name, from, to] of sizes) if (Math.abs(from - to) > TOLERANCE) place.push(`${name} ${from} → ${to}`)
       ;[dx, dy] = [b.x - a.x, b.y - a.y]

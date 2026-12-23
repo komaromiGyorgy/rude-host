@@ -74,7 +74,16 @@ ${snippet}
 const loadsOnly = (snippet: string) =>
   !snippet.replace(/<script(?=[^>]*\ssrc\s*=)[^>]*>\s*<\/script>|<!--[^]*?-->/gi, '').trim()
 
-function html(rude: RudePage, snippet: string): string {
+const NONCE = 'rude'
+
+/** A site with a strict policy has to put its nonce on the tags it pastes. What is inside a script stays as it is. */
+const withNonce = (snippet: string) => snippet.replace(
+  /(<script)(?=[\s>])([^>]*>[^]*?<\/script\s*>)|(<(?:style|link))(?=[\s>])/gi,
+  (_, script?: string, rest?: string, other?: string) => script ? `${script} nonce="${NONCE}"${rest}` : `${other} nonce="${NONCE}"`,
+)
+
+function html(rude: RudePage, pasted: string): string {
+  const snippet = rude.headers ? withNonce(pasted) : pasted
   const wanted = rude.tag ?? 'end'
   const tag = wanted === 'deferred' && !loadsOnly(snippet) ? 'end' : wanted
   const inHead = tag === 'head' ? snippet
@@ -114,14 +123,16 @@ function originOf(url: string): string | undefined {
   }
 }
 
-function headersFor(rude: RudePage, embed: Embed, routes: NonNullable<CheckModule['routes']>): Record<string, string> {
+function headersFor(rude: RudePage, embed: Embed, options: OpenOptions): Record<string, string> {
   const sources = [...embed.snippet.matchAll(/<script[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)]
   const unique = (urls: string[]) => [...new Set(urls.map(originOf))].filter((o) => o && o !== HOST).join(' ')
   const embedOrigins = unique(sources.map((m) => m[1] ?? m[2] ?? m[3]!))
-  const apiOrigins = unique(Object.keys(routes))
+  const apiOrigins = unique(Object.keys(options.routes ?? {}))
+  const allowed = (options.allow ?? []).join(' ')
   const headers: Record<string, string> = {}
   for (const [name, value] of Object.entries(rude.headers ?? {})) {
-    headers[name] = value.replace('{embed}', embedOrigins).replace('{api}', apiOrigins)
+    headers[name] = value.replaceAll('{nonce}', NONCE).replaceAll('{allow}', allowed)
+      .replace('{embed}', embedOrigins).replace('{api}', apiOrigins)
   }
   return headers
 }
@@ -164,6 +175,7 @@ const SECURITY = /Content Security Policy|Trusted ?Types?|TrustedHTML|TrustedScr
 
 export interface OpenOptions {
   routes?: CheckModule['routes']
+  allow?: CheckModule['allow']
   timeout?: number
   swapAfter?: number // ms after loading before the body is swapped, default 300
 }
@@ -201,7 +213,7 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
     if (url === `${HOST}/`) {
       return route.fulfill({
         body: encoded(html(rude, snippet), charset),
-        headers: { 'content-type': `text/html; charset=${charset}`, ...headersFor(rude, embed, routes) },
+        headers: { 'content-type': `text/html; charset=${charset}`, ...headersFor(rude, embed, options) },
       })
     }
     if (url === `${HOST}/page.css`) return route.fulfill({ contentType: 'text/css', body: BASE_CSS + (rude.css ?? '') })

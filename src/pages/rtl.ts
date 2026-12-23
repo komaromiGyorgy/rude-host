@@ -8,7 +8,8 @@ const page: RudePage = {
   links: [
     { text: 'Arabic Wikipedia', url: 'https://ar.wikipedia.org' },
   ],
-  html: { dir: 'rtl', lang: 'ar' },
+  // No Arabic `lang`: an embed that follows the language of the page would rightly change its words.
+  html: { dir: 'rtl' },
 }
 
 export default page

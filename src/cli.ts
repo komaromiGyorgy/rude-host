@@ -2,18 +2,21 @@
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { html } from './report/html.ts'
-import { list, text } from './report/text.ts'
+import { list, rules, text } from './report/text.ts'
 import { run } from './run.ts'
 import type { Report } from './types.ts'
 
-const USAGE = `Usage: rude-host <embed> [--check file] [--only id,id] [--html file] [--json] [--list]
+const USAGE = `Usage: rude-host <embed> [--check file] [--only id,id] [--html file] [--json]
+       rude-host --rules
+       rude-host --list
 
   <embed>        a .js file, a URL, or a .html file holding the snippet customers paste
   --check file   a module that uses the embed like a visitor would
   --only id,id   only these pages
   --html file    also write the report as one HTML file
   --json         print the report as JSON, without screenshots
-  --list         print the pages and exit
+  --rules        print how to survive the pages, as a text for a prompt
+  --list         print the pages and where they were seen
 
 Exit code: 0 fine everywhere, 1 something broke, 2 wrong usage or broken on a normal page.
 `
@@ -34,6 +37,7 @@ async function main(): Promise<number> {
       only: { type: 'string' },
       html: { type: 'string' },
       json: { type: 'boolean' },
+      rules: { type: 'boolean' },
       list: { type: 'boolean' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -41,6 +45,10 @@ async function main(): Promise<number> {
   const colour = !!process.stdout.isTTY && !process.env['NO_COLOR']
   if (values.help) {
     process.stdout.write(USAGE)
+    return 0
+  }
+  if (values.rules) {
+    process.stdout.write(rules())
     return 0
   }
   if (values.list) {
