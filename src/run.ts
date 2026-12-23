@@ -21,7 +21,10 @@ const AT_A_TIME = 3
 const MARGIN = 40
 
 interface Check { module: CheckModule; file?: string }
-interface Baseline { look: Look; crop: Box; full: boolean; image: string }
+interface Baseline {
+  look: Look; crop: Box; full: boolean; image: string
+  took: number // ms the normal page needed to show this
+}
 
 export async function run(arg: string, options: RunOptions = {}): Promise<Report> {
   const known = pages.map((page) => page.id)
@@ -174,8 +177,8 @@ async function follow(guest: Guest, check: Check, same: (moment: string) => Prom
   return { moment, error: undefined }
 }
 
-const visit = (browser: Browser, embed: Embed, page: RudePage, check: Check) =>
-  open(browser, embed, page, { routes: check.module.routes, timeout: check.module.timeout })
+const visit = (browser: Browser, embed: Embed, page: RudePage, check: Check, swapAfter?: number) =>
+  open(browser, embed, page, { routes: check.module.routes, timeout: check.module.timeout, swapAfter })
 
 /** The crop: where the embed is, plus a margin. */
 function cropOf(parts: Look, window: { width: number; height: number }): { crop: Box; full: boolean } {
@@ -237,10 +240,12 @@ async function normal(browser: Browser, embed: Embed, check: Check): Promise<Map
   const guest = await visit(browser, embed, polite, check)
   try {
     const { moment, error } = await deadline(follow(guest, check, async (name) => {
+      const started = Date.now()
       const parts = await look(guest.page, { atLeast: name === 'start' ? 1 : 0 })
+      const took = Date.now() - started
       const { crop, full } = cropOf(parts, guest.page.viewportSize()!)
       if (name === 'start' && !parts.length) throw new Nothing()
-      baselines.set(name, { look: parts, crop, full, image: await picture(guest.page, crop, full) })
+      baselines.set(name, { look: parts, crop, full, took, image: await picture(guest.page, crop, full) })
     }))
     const failed = `${embed.name} already fails on a normal page: `
     if (guest.errors.length) throw new PoliteError(failed + tellError(guest.errors[0]!))
@@ -298,12 +303,14 @@ async function rudely(
   let guest: Guest | undefined
   let moment = 'start'
   try {
-    const open = await visit(browser, embed, page, check)
+    // Swap the body only once the embed has had the time it needs to show up.
+    const open = await visit(browser, embed, page, check, baselines.get('start')!.took + 300)
     guest = open
     const outcome = await deadline(follow(open, check, async (name) => {
       const baseline = baselines.get(name)
       if (!baseline) throw new Error(`the normal page never reached same('${name}')`)
-      const parts = await look(open.page, { atLeast: baseline.look.length, patience: 1500 })
+      // A rude page gets the time the normal page needed, and some more.
+      const parts = await look(open.page, { atLeast: baseline.look.length, patience: Math.min(3000, baseline.took + 1500) })
       seen.push(...differ(baseline.look, parts, name))
       const rudeCrop = follows(baseline, parts)
       shots.push({

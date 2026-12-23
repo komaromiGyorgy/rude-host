@@ -146,6 +146,7 @@ const SECURITY = /Content Security Policy|Trusted ?Types?|TrustedHTML|TrustedScr
 export interface OpenOptions {
   routes?: CheckModule['routes']
   timeout?: number
+  swapAfter?: number // ms after loading before the body is swapped, default 300
 }
 
 export async function open(browser: Browser, embed: Embed, rude: RudePage, options: OpenOptions): Promise<Guest> {
@@ -236,7 +237,7 @@ async function visit(context: BrowserContext, embed: Embed, rude: RudePage, opti
 
   if (rude.after === 'swap-body') {
     // Time for the embed to show up, then the swap, then time for it to come back.
-    await page.waitForTimeout(300)
+    await page.waitForTimeout(options.swapAfter ?? 300)
     await page.evaluate((markup) => {
       const next = new DOMParser().parseFromString(markup, 'text/html').body
       document.documentElement.replaceChild(document.adoptNode(next), document.body)

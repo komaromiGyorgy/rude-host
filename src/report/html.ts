@@ -1,4 +1,3 @@
-import { pages } from '../pages/index.ts'
 import type { Box, PageResult, Problem, Report, RudePage, Shot } from '../types.ts'
 import { headline, line, sentence } from './text.ts'
 
@@ -201,9 +200,7 @@ ${pictures(name, result)}
 export function html(report: Report): string {
   const title = headline(report)
   const fine = report.results.filter((result) => result.ok).map((result) => result.page.title)
-  // A report made elsewhere may carry fewer fields; the texts of the pages come from here.
-  const bands = report.results.filter((result) => !result.ok)
-    .map((result) => band(report.embed, { ...result, page: pages.find((p) => p.id === result.page.id) ?? result.page }))
+  const bands = report.results.filter((result) => !result.ok).map((result) => band(report.embed, result))
   const manners = report.manners.length
     ? `<div><p>It also changes the page around it:</p><ul>${report.manners.map((m) => `<li>${escape(m)}</li>`).join('')}</ul></div>\n`
     : ''

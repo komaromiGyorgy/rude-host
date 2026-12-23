@@ -95,7 +95,7 @@ export default async function check({ page, same, sent }) {
 ```
 
 - `page` is a [Playwright page](https://playwright.dev/docs/api/class-page) with your embed on it.
-- `same(name)` says: what the embed shows now must look as it does on the normal page at the same moment.
+- `same(name)` says: what the embed shows now must look as it does on the normal page at the same moment. It waits until the embed holds still. If something arrives later, such as a list from your API, wait for it first.
 - `sent(part)` gives the requests whose URL contains `part`, each with `method`, `url`, `body` and `json`.
 - `routes` answers requests from memory. A key is a URL or the start of one. A request that no route covers goes to the network, on every page, so mock anything that writes.
 - `timeout` is the time for each action, 2500 ms if you do not export one.

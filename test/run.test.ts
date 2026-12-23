@@ -158,3 +158,15 @@ test('an embed given as a URL of a development server is loaded and looked at', 
 test('--only with no id at all is refused', async () => {
   await assert.rejects(run(file('button.js'), { only: [] }), /names no page/)
 })
+
+test('an embed that takes two seconds to appear is given the same time on every page', async () => {
+  const slow = folder({
+    'slow.js': button.replace("addEventListener('DOMContentLoaded', () => {", "addEventListener('load', () => setTimeout(() => {")
+      .replace(/\}\)\n$/, '}, 2200))\n'),
+  })
+  const report = await run(join(slow, 'slow.js'), { only: ['tiny-rem', 'swapped-body'] })
+  const [tiny, swapped] = report.results.map((r) => r.problems.map((p) => p.message))
+  assert.deepEqual(tiny, [])
+  // The swap waits for the embed, so an embed that is added to the body once is lost with it.
+  assert.deepEqual(swapped, ['button "Give feedback" is not there'])
+})
