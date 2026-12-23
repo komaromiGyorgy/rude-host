@@ -83,7 +83,7 @@ test('a check that fails only on a rude page is a problem of that page', async (
 test('a check can be an object, and a missing element is named', async () => {
   const report = await run(file('button.js'), {
     only: ['hidden-empties', 'twice'],
-    check: { default: async ({ page }) => { await page.getByRole('button', { name: 'Give feedback' }).click() }, timeout: 500 },
+    check: { default: async ({ page }) => { await page.getByRole('button', { name: 'Give feedback' }).click() } },
   })
   assert.deepEqual(report.results[0]!.problems, [])
   assert.deepEqual(report.results[1]!.problems.map((p) => p.message), [
